@@ -138,6 +138,8 @@
     L.control.layers({ "일반 지도": osmLayer, "위성 지도": satLayer }).addTo(map);
 
     let marker = L.marker([selectedLat, selectedLon]).addTo(map);
+    let dropPreviewMarker = null;
+    let draggedFiles = [];
     let existingMarkersLayer = L.layerGroup().addTo(map);
     let coordHistory = JSON.parse(localStorage.getItem("mapmypic_history") || "[]");
 
@@ -309,6 +311,8 @@
       filtered.forEach((p, idx) => {
         const div = document.createElement("div");
         div.className = "photo-item";
+        div.draggable = true;
+        div.ondragstart = (e) => handlePhotoDragStart(e, p);
         const isMmp = p.has_gps && p.gps && p.gps.source === "mapmypic";
         const tagClass = !p.has_gps ? "tag-no" : (isMmp ? "tag-mmp" : "tag-ok");
         const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
@@ -468,6 +472,10 @@
 
     async function applyGeotag() {
       const files = Array.from(document.querySelectorAll(".photo-check:checked")).map(c => c.value);
+      await applyGeotagForFiles(files, selectedLat, selectedLon);
+    }
+
+    async function applyGeotagForFiles(files, lat, lon) {
       if (!files.length) {
         setStatus("적용할 사진을 1장 이상 선택하세요.");
         return;
@@ -483,7 +491,7 @@
         const res = await fetch("/api/geotag", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ files: chunk, lat: selectedLat, lon: selectedLon, overwrite })
+          body: JSON.stringify({ files: chunk, lat, lon, overwrite })
         });
         if (!res.ok) {
           setStatus("GPS 기록 중 오류가 발생했습니다.");
@@ -493,10 +501,63 @@
         done += data.count;
       }
 
-      addHistory(`${selectedLat.toFixed(3)}, ${selectedLon.toFixed(3)}`, selectedLat, selectedLon);
+      addHistory(`${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon);
       setStatus(`완료! ${done} / ${files.length}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
       await loadPhotos();
     }
+
+    function handlePhotoDragStart(e, p) {
+      const checked = Array.from(document.querySelectorAll(".photo-check:checked")).map(c => c.value);
+      draggedFiles = checked.includes(p.path) ? checked : [p.path];
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/plain", `${draggedFiles.length}장`);
+      setStatus(`${draggedFiles.length}장의 사진을 지도 위로 드래그 중...`);
+    }
+
+    const mapEl = document.getElementById("map");
+    mapEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      const latlng = map.mouseEventToLatLng(e);
+      if (!dropPreviewMarker) {
+        dropPreviewMarker = L.circleMarker([latlng.lat, latlng.lng], {
+          radius: 10, color: "#38bdf8", fillColor: "#38bdf8", fillOpacity: 0.45
+        }).addTo(map);
+      } else {
+        dropPreviewMarker.setLatLng(latlng);
+      }
+      dropPreviewMarker.bindTooltip(
+        `📍 ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)} (${draggedFiles.length}장)`,
+        { permanent: true, direction: "top", offset: [0, -10] }
+      ).openTooltip();
+    });
+
+    mapEl.addEventListener("dragleave", (e) => {
+      if (!mapEl.contains(e.relatedTarget) && dropPreviewMarker) {
+        map.removeLayer(dropPreviewMarker);
+        dropPreviewMarker = null;
+      }
+    });
+
+    mapEl.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      if (dropPreviewMarker) {
+        map.removeLayer(dropPreviewMarker);
+        dropPreviewMarker = null;
+      }
+      if (!draggedFiles.length) return;
+      const latlng = map.mouseEventToLatLng(e);
+      setCoords(latlng.lat, latlng.lng);
+      const ok = confirm(
+        `선택된 ${draggedFiles.length}장의 사진에 아래 위치를 적용할까요?\n\n위도: ${selectedLat}\n경도: ${selectedLon}`
+      );
+      if (ok) {
+        await applyGeotagForFiles(draggedFiles, selectedLat, selectedLon);
+      } else {
+        setStatus("GPS 적용이 취소되었습니다.");
+      }
+      draggedFiles = [];
+    });
 
     async function clearGps() {
       const files = Array.from(document.querySelectorAll(".photo-check:checked")).map(c => c.value);
