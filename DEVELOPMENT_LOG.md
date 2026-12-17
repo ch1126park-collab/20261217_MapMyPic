@@ -1,6 +1,6 @@
 # MapMyPic Development Log
 
-## 2026-12-17
+## 2026-12-17 ~ 2026-12-18
 
 ### 1. 프로젝트 초기화 및 설계
 - `AGENTS.md`, `.gitignore`, `README.md` 작성 및 GitHub(`ch1126park-collab/20261217_MapMyPic`) 연동
@@ -8,14 +8,14 @@
 - 구현 계획 수립 (`docs/002.구현계획_20261217.md`)
 
 ### 2. 핵심 모듈 및 백엔드 구현 (TDD)
-- `app/exif_service.py`: DD ↔ DMS 변환, JPEG EXIF GPS 읽기/쓰기, 폴더 스캔 구현
-- `app/main.py`: `/api/photos`, `/api/photo-file`, `/api/geotag` 엔드포인트 구현
-- `pytest` 단위/API 테스트 7개 전체 통과 확인
+- `app/exif_service.py`: DD ↔ DMS 변환, JPEG EXIF GPS 읽기/쓰기/제거, `GPSProcessingMethod` 기반 원본 vs `MapMyPic` 주입 구분, `DateTimeOriginal` 조회, 폴더/하위 폴더 스캔
+- `app/main.py`: `/api/photos`, `/api/photo-file`, `/api/thumb`(200px 경량 썸네일 캐시), `/api/geotag`, `/api/clear-gps`, `/api/pick-folder`(Windows `IFileDialog` `FOS_PICKFOLDERS`), `/api/shutdown`
+- `tests/`: `pytest` 11개 테스트 전체 통과 (실제 사진 픽스처 테스트 포함)
 
 ### 3. 프론트엔드 UI 및 단일 `.exe` 패키징
-- `app/static/index.html`: Leaflet 지도, 장소 검색, 지도 클릭 핀 지정, GPS 없는 사진 필터링 및 일괄 적용 UI 구현
-- `launcher.py`, `build_exe.ps1`: PyInstaller(`--onefile`) 기반 단일 실행 파일(`dist/MapMyPic.exe`) 빌드 및 실행 검증
-
-### 4. 사용성 개선
-- **서버 자동 종료**: 브라우저 탭 종료 시 `beforeunload` → `/api/shutdown` 호출로 백그라운드 서버 자동 종료
-- **폴더 선택 다이얼로그**: `/api/pick-folder` + `[폴더 찾기]` 버튼으로 Windows 탐색기 폴더 선택 지원
+- `app/static/index.html`:
+  - Leaflet 일반/위성 지도 전환, 장소 검색(Nominatim), 좌표 직접 입력/붙여넣기, 최근 위치 히스토리
+  - 인라인 썸네일 + 크기 조절 슬라이드 바(`localStorage` 저장) + 좌우 간격 드래그 리사이저
+  - 파일명/촬영일시 정렬, `Shift+클릭` 범위 선택, `↑`/`↓` 방향키 탐색, 선택 사진 하이라이트, 폴더명 우선 경로 표시
+  - 일괄 GPS 적용 진행률 표시 및 `[GPS 제거]` 기능
+- `launcher.py`, `build_exe.ps1`: PyInstaller(`--onefile`) 기반 단일 실행 파일(`dist/MapMyPic.exe`) 빌드 및 브라우저 종료 시 서버 자동 종료
