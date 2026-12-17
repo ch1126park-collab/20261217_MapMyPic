@@ -158,13 +158,13 @@
       const list = document.getElementById("photoList");
       list.innerHTML = "";
       const filtered = onlyNoGps ? photos.filter(p => !p.has_gps) : photos;
-      filtered.forEach(p => {
+      filtered.forEach((p, idx) => {
         const div = document.createElement("div");
         div.className = "photo-item";
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
-          <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="showPreview('${p.path.replace(/\\/g, "\\\\")}', '${p.name}')" />
-          <span class="photo-name" title="${p.path}" onclick="showPreview('${p.path.replace(/\\/g, "\\\\")}', '${p.name}')">${p.name}</span>
+          <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="selectPhoto(${idx})" />
+          <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
           <span class="tag ${p.has_gps ? "tag-ok" : "tag-no"}">${p.has_gps ? "GPS 있음" : "GPS 없음"}</span>
         `;
         list.appendChild(div);
@@ -174,6 +174,28 @@
     function updateThumbSize(val) {
       document.documentElement.style.setProperty("--thumb-size", `${val}px`);
       document.getElementById("thumbSizeLabel").textContent = `${val}px`;
+      localStorage.setItem("mapmypic_thumb_size", String(val));
+    }
+
+    (function initThumbSize() {
+      const saved = localStorage.getItem("mapmypic_thumb_size");
+      if (saved) {
+        document.getElementById("thumbSizeSlider").value = saved;
+        updateThumbSize(saved);
+      }
+    })();
+
+    function selectPhoto(idx) {
+      const onlyNoGps = document.getElementById("onlyNoGps").checked;
+      const filtered = onlyNoGps ? photos.filter(p => !p.has_gps) : photos;
+      const p = filtered[idx];
+      if (!p) return;
+      showPreview(p.path, p.name);
+      if (p.has_gps && p.gps) {
+        map.setView([p.gps.lat, p.gps.lon], 16);
+        setCoords(p.gps.lat, p.gps.lon);
+        setStatus(`기존 GPS 위치 표시: ${p.name}`);
+      }
     }
 
     function showPreview(path, name) {
