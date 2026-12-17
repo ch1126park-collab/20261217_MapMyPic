@@ -205,6 +205,20 @@
       if (!q) return;
       setStatus("장소 검색 중...");
       try {
+        const arcRes = await fetch(
+          `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(q)}&f=json&maxLocations=1`
+        );
+        const arcData = await arcRes.json();
+        if (arcData.candidates && arcData.candidates.length && arcData.candidates[0].score >= 80) {
+          const c = arcData.candidates[0];
+          const lat = c.location.y;
+          const lon = c.location.x;
+          map.setView([lat, lon], 17);
+          setCoords(lat, lon);
+          addHistory(q, lat, lon);
+          setStatus(`이동 완료: ${c.address}`);
+          return;
+        }
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
         const data = await res.json();
         if (!data.length) {
