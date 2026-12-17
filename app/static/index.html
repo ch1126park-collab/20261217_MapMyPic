@@ -299,8 +299,8 @@
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
             <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
+            <span class="tag ${tagClass}">${tagText}</span>
           </div>
-          <span class="tag ${tagClass}">${tagText}</span>
         `;
         list.appendChild(div);
       });
