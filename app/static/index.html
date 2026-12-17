@@ -171,6 +171,10 @@
     function setStatus(msg) {
       document.getElementById("statusMsg").textContent = msg;
     }
+
+    window.addEventListener("beforeunload", () => {
+      navigator.sendBeacon("/api/shutdown");
+    });
   </script>
 </body>
 </html>

@@ -1,4 +1,7 @@
+import os
 import sys
+import threading
+import time
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
@@ -64,3 +67,14 @@ def geotag_photos(req: GeotagRequest):
         updated.append(str(out))
 
     return {"updated": updated, "count": len(updated)}
+
+
+@app.post("/api/shutdown")
+def shutdown_server():
+    """Terminate the local server when the browser tab is closed."""
+    def _exit():
+        time.sleep(0.3)
+        os._exit(0)
+
+    threading.Thread(target=_exit, daemon=True).start()
+    return {"status": "shutting_down"}
