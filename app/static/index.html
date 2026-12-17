@@ -219,8 +219,16 @@
       setCoords(e.latlng.lat, e.latlng.lng);
     });
 
+    function cleanSearchQuery(q) {
+      return q
+        .replace(/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}[,\s]*/i, "")
+        .replace(/(인도네시아|대한민국|한국|일본|미국)\s*$/g, "")
+        .trim();
+    }
+
     async function searchPlace() {
-      const q = document.getElementById("searchInput").value.trim();
+      const rawQ = document.getElementById("searchInput").value.trim();
+      const q = cleanSearchQuery(rawQ);
       if (!q) return;
       setStatus("장소 검색 중...");
       try {
