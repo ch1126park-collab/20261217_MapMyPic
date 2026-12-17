@@ -43,16 +43,26 @@ def index():
 
 @app.get("/api/pick-folder")
 def pick_folder():
-    """Open a native Windows folder selection dialog and return the chosen path."""
-    import tkinter as tk
-    from tkinter import filedialog
+    """Open a native Windows folder selection dialog via STA PowerShell process."""
+    import subprocess
 
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    selected = filedialog.askdirectory(title="사진 폴더 선택")
-    root.destroy()
-    return {"folder": selected or ""}
+    ps_script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        "$d.Description = '사진 폴더 선택'; "
+        "$d.UseDescriptionForTitle = $true; "
+        "if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { "
+        "Write-Output $d.SelectedPath }"
+    )
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+    )
+    selected = res.stdout.strip()
+    return {"folder": selected}
 
 
 @app.get("/api/photos")
