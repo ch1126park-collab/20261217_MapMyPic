@@ -45,20 +45,49 @@ def index():
 
 @app.get("/api/pick-folder")
 def pick_folder():
-    """Open a modern Windows Explorer folder selection dialog via STA PowerShell."""
+    """Open a native Windows FOS_PICKFOLDERS dialog via STA PowerShell."""
     import subprocess
 
-    ps_script = (
-        "Add-Type -AssemblyName System.Windows.Forms; "
-        "$d = New-Object System.Windows.Forms.OpenFileDialog; "
-        "$d.Title = '사진 폴더 선택'; "
-        "$d.ValidateNames = $false; "
-        "$d.CheckFileExists = $false; "
-        "$d.CheckPathExists = $true; "
-        "$d.FileName = '폴더 선택'; "
-        "if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { "
-        "Write-Output ([System.IO.Path]::GetDirectoryName($d.FileName)) }"
-    )
+    ps_script = r"""
+$code = @'
+using System;
+using System.Runtime.InteropServices;
+public class FolderPicker {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IntPtr ppv);
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog {}
+    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileDialog {
+        [PreserveSig] int Show(IntPtr parent);
+        void SetFileTypes(); void SetFileTypeIndex(); void GetFileTypeIndex(); void Advise(); void Unadvise();
+        void SetOptions(uint fos); void GetOptions(out uint fos); void SetDefaultFolder(); void SetFolder();
+        void GetFolder(); void GetCurrentSelection(); void SetFileName(); void GetFileName();
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+        void SetOkButtonLabel(); void SetFileNameLabel();
+        void GetResult(out IShellItem ppsi);
+    }
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem {
+        void BindToHandler(); void GetParent();
+        void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+    }
+    public static string Pick() {
+        var dlg = (IFileDialog)new FileOpenDialog();
+        uint opts; dlg.GetOptions(out opts);
+        dlg.SetOptions(opts | 0x20 | 0x40); // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM
+        dlg.SetTitle("사진 폴더 선택");
+        if (dlg.Show(IntPtr.Zero) == 0) {
+            IShellItem item; dlg.GetResult(out item);
+            string path; item.GetDisplayName(0x80058000, out path);
+            return path;
+        }
+        return "";
+    }
+}
+'@
+Add-Type -TypeDefinition $code -Language CSharp
+[FolderPicker]::Pick()
+"""
     res = subprocess.run(
         ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
         capture_output=True,
