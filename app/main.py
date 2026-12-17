@@ -1,10 +1,12 @@
+import io
 import os
 import sys
 import threading
 import time
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from app.exif_service import scan_folder, write_gps_info, clear_gps_info
@@ -85,6 +87,23 @@ def get_photo_file(path: str = Query(...)):
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
     return FileResponse(file_path)
+
+
+@app.get("/api/thumb")
+def get_photo_thumb(path: str = Query(...), size: int = Query(180, ge=48, le=400)):
+    file_path = Path(path)
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
+    with Image.open(file_path) as img:
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((size, size))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, format="JPEG", quality=80)
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @app.post("/api/geotag")

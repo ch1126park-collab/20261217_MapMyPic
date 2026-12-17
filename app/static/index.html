@@ -12,8 +12,10 @@
     header { padding: 12px 20px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
     header h1 { font-size: 18px; font-weight: 700; color: #38bdf8; }
     .status-msg { font-size: 13px; color: #94a3b8; }
-    .main { flex: 1; display: grid; grid-template-columns: 360px 1fr; overflow: hidden; }
-    .sidebar { background: #1e293b; border-right: 1px solid #334155; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+    .main { flex: 1; display: flex; overflow: hidden; }
+    .sidebar { width: 380px; min-width: 260px; max-width: 720px; background: #1e293b; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; flex-shrink: 0; }
+    .resizer { width: 6px; background: #334155; cursor: col-resize; flex-shrink: 0; transition: background 0.15s; }
+    .resizer:hover, .resizer.dragging { background: #38bdf8; }
     .row { display: flex; gap: 8px; }
     input[type="text"] { flex: 1; padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px; }
     button { padding: 8px 14px; border-radius: 6px; border: none; background: #38bdf8; color: #0f172a; font-weight: 600; font-size: 13px; cursor: pointer; }
@@ -42,7 +44,7 @@
     .tag-no { background: #7f1d1d; color: #fecaca; }
     .tag-ok { background: #14532d; color: #bbf7d0; }
     .tag-mmp { background: #0c4a6e; color: #bae6fd; }
-    .map-pane { display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow: hidden; }
+    .map-pane { flex: 1; min-width: 300px; display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow: hidden; }
     #map { flex: 1; border-radius: 8px; border: 1px solid #334155; min-height: 300px; }
     .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #1e293b; padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 13px; flex-wrap: wrap; }
   </style>
@@ -79,6 +81,7 @@
         <span class="preview-title" id="previewTitle"></span>
       </div>
     </aside>
+    <div class="resizer" id="resizer" title="드래그하여 너비 및 썸네일 크기 조절"></div>
     <section class="map-pane">
       <div class="row">
         <input type="text" id="searchInput" placeholder="장소 이름 검색 (예: 경복궁, 도쿄 타워)" onkeydown="if(event.key==='Enter') searchPlace()" />
@@ -279,7 +282,7 @@
         const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
-          <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="selectPhoto(${idx})" />
+          <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" />
           <div class="photo-meta">
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
@@ -295,6 +298,35 @@
       document.getElementById("thumbSizeLabel").textContent = `${val}px`;
       localStorage.setItem("mapmypic_thumb_size", String(val));
     }
+
+    (function initResizer() {
+      const sidebar = document.querySelector(".sidebar");
+      const resizer = document.getElementById("resizer");
+      let isDragging = false;
+
+      resizer.addEventListener("mousedown", () => {
+        isDragging = true;
+        resizer.classList.add("dragging");
+        document.body.style.cursor = "col-resize";
+      });
+
+      document.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const newWidth = Math.min(720, Math.max(260, e.clientX));
+        sidebar.style.width = `${newWidth}px`;
+        const scaledThumb = Math.round(Math.min(140, Math.max(32, (newWidth - 220) * 0.35)));
+        document.getElementById("thumbSizeSlider").value = scaledThumb;
+        updateThumbSize(scaledThumb);
+        map.invalidateSize();
+      });
+
+      document.addEventListener("mouseup", () => {
+        if (!isDragging) return;
+        isDragging = false;
+        resizer.classList.remove("dragging");
+        document.body.style.cursor = "";
+      });
+    })();
 
     (function initThumbSize() {
       const saved = localStorage.getItem("mapmypic_thumb_size");
