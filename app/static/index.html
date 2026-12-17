@@ -41,6 +41,7 @@
     <aside class="sidebar">
       <div class="row">
         <input type="text" id="folderInput" placeholder="사진 폴더 경로 (예: C:\Photos)" />
+        <button class="secondary" onclick="pickFolder()">폴더 찾기</button>
         <button onclick="loadPhotos()">불러오기</button>
       </div>
       <div class="filter-bar">
@@ -104,6 +105,19 @@
         setStatus(`이동 완료: ${data[0].display_name}`);
       } catch (err) {
         setStatus("장소 검색 중 오류가 발생했습니다.");
+      }
+    }
+
+    async function pickFolder() {
+      setStatus("폴더 선택 창을 여는 중...");
+      const res = await fetch("/api/pick-folder");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.folder) {
+        document.getElementById("folderInput").value = data.folder;
+        await loadPhotos();
+      } else {
+        setStatus("폴더 선택이 취소되었습니다.");
       }
     }
 

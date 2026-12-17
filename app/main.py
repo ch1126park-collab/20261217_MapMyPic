@@ -36,6 +36,20 @@ def index():
     return HTMLResponse(index_file.read_text(encoding="utf-8"))
 
 
+@app.get("/api/pick-folder")
+def pick_folder():
+    """Open a native Windows folder selection dialog and return the chosen path."""
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    selected = filedialog.askdirectory(title="사진 폴더 선택")
+    root.destroy()
+    return {"folder": selected or ""}
+
+
 @app.get("/api/photos")
 def list_photos(folder: str = Query(..., description="Local folder path")):
     folder_path = Path(folder)
