@@ -43,6 +43,14 @@ def index():
     return HTMLResponse(index_file.read_text(encoding="utf-8"))
 
 
+@app.get("/favicon.ico")
+def favicon():
+    icon_file = STATIC_DIR / "app.ico"
+    if not icon_file.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(icon_file, media_type="image/x-icon")
+
+
 @app.get("/api/pick-folder")
 def pick_folder():
     """Open a native Windows FOS_PICKFOLDERS dialog via STA PowerShell."""
