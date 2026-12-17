@@ -43,16 +43,19 @@ def index():
 
 @app.get("/api/pick-folder")
 def pick_folder():
-    """Open a native Windows folder selection dialog via STA PowerShell process."""
+    """Open a modern Windows Explorer folder selection dialog via STA PowerShell."""
     import subprocess
 
     ps_script = (
         "Add-Type -AssemblyName System.Windows.Forms; "
-        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
-        "$d.Description = '사진 폴더 선택'; "
-        "$d.UseDescriptionForTitle = $true; "
+        "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+        "$d.Title = '사진 폴더 선택'; "
+        "$d.ValidateNames = $false; "
+        "$d.CheckFileExists = $false; "
+        "$d.CheckPathExists = $true; "
+        "$d.FileName = '폴더 선택'; "
         "if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { "
-        "Write-Output $d.SelectedPath }"
+        "Write-Output ([System.IO.Path]::GetDirectoryName($d.FileName)) }"
     )
     res = subprocess.run(
         ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
