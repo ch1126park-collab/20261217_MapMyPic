@@ -23,7 +23,11 @@
     .filter-bar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd5e1; }
     .photo-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .photo-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; font-size: 13px; }
-    .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
+    .photo-name:hover { color: #38bdf8; text-decoration: underline; }
+    .preview-box { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; display: none; flex-direction: column; gap: 6px; align-items: center; }
+    .preview-box img { max-width: 100%; max-height: 150px; border-radius: 4px; object-fit: contain; }
+    .preview-title { font-size: 11px; color: #94a3b8; width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
     .tag-no { background: #7f1d1d; color: #fecaca; }
     .tag-ok { background: #14532d; color: #bbf7d0; }
@@ -49,6 +53,10 @@
         <button class="secondary" onclick="toggleSelectAll()">전체 선택/해제</button>
       </div>
       <div class="photo-list" id="photoList"></div>
+      <div class="preview-box" id="previewBox">
+        <img id="previewImg" src="" alt="미리보기" />
+        <span class="preview-title" id="previewTitle"></span>
+      </div>
     </aside>
     <section class="map-pane">
       <div class="row">
@@ -147,11 +155,18 @@
         div.className = "photo-item";
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
-          <span class="photo-name" title="${p.path}">${p.name}</span>
+          <span class="photo-name" title="${p.path}" onclick="showPreview('${p.path.replace(/\\/g, "\\\\")}', '${p.name}')">${p.name}</span>
           <span class="tag ${p.has_gps ? "tag-ok" : "tag-no"}">${p.has_gps ? "GPS 있음" : "GPS 없음"}</span>
         `;
         list.appendChild(div);
       });
+    }
+
+    function showPreview(path, name) {
+      const box = document.getElementById("previewBox");
+      document.getElementById("previewImg").src = `/api/photo-file?path=${encodeURIComponent(path)}`;
+      document.getElementById("previewTitle").textContent = name;
+      box.style.display = "flex";
     }
 
     function toggleSelectAll() {
