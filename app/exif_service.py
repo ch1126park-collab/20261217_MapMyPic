@@ -45,7 +45,9 @@ def read_gps_info(image_path: Path) -> dict | None:
 
     lat = _dms_to_decimal(gps[piexif.GPSIFD.GPSLatitude], gps[piexif.GPSIFD.GPSLatitudeRef])
     lon = _dms_to_decimal(gps[piexif.GPSIFD.GPSLongitude], gps[piexif.GPSIFD.GPSLongitudeRef])
-    return {"lat": lat, "lon": lon}
+    method = gps.get(piexif.GPSIFD.GPSProcessingMethod, b"")
+    source = "mapmypic" if b"MapMyPic" in (method if isinstance(method, bytes) else str(method).encode()) else "original"
+    return {"lat": lat, "lon": lon, "source": source}
 
 
 def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) -> Path:
@@ -64,6 +66,7 @@ def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) 
     exif_dict["GPS"][piexif.GPSIFD.GPSLatitude] = decimal_to_dms(lat)
     exif_dict["GPS"][piexif.GPSIFD.GPSLongitudeRef] = b"E" if lon >= 0 else b"W"
     exif_dict["GPS"][piexif.GPSIFD.GPSLongitude] = decimal_to_dms(lon)
+    exif_dict["GPS"][piexif.GPSIFD.GPSProcessingMethod] = b"ASCII\x00\x00\x00MapMyPic"
 
     exif_bytes = piexif.dump(exif_dict)
     with Image.open(output_path) as img:

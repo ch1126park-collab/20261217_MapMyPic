@@ -39,6 +39,7 @@
     .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
     .tag-no { background: #7f1d1d; color: #fecaca; }
     .tag-ok { background: #14532d; color: #bbf7d0; }
+    .tag-mmp { background: #0c4a6e; color: #bae6fd; }
     .map-pane { display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow: hidden; }
     #map { flex: 1; border-radius: 8px; border: 1px solid #334155; min-height: 300px; }
     .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #1e293b; padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 13px; flex-wrap: wrap; }
@@ -233,6 +234,9 @@
       filtered.forEach((p, idx) => {
         const div = document.createElement("div");
         div.className = "photo-item";
+        const isMmp = p.has_gps && p.gps && p.gps.source === "mapmypic";
+        const tagClass = !p.has_gps ? "tag-no" : (isMmp ? "tag-mmp" : "tag-ok");
+        const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
           <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="selectPhoto(${idx})" />
@@ -240,7 +244,7 @@
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
           </div>
-          <span class="tag ${p.has_gps ? "tag-ok" : "tag-no"}">${p.has_gps ? "GPS 있음" : "GPS 없음"}</span>
+          <span class="tag ${tagClass}">${tagText}</span>
         `;
         list.appendChild(div);
       });

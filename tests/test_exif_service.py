@@ -33,6 +33,7 @@ def test_read_and_write_gps_on_jpeg_without_exif(tmp_path: Path):
 
     gps = read_gps_info(out)
     assert gps is not None
+    assert gps["source"] == "mapmypic"
     assert abs(gps["lat"] - 37.5796) < 1e-4
     assert abs(gps["lon"] - 126.9770) < 1e-4
 
