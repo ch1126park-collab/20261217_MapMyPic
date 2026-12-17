@@ -73,6 +73,8 @@
       <div class="row">
         <input type="text" id="searchInput" placeholder="장소 이름 검색 (예: 경복궁, 도쿄 타워)" onkeydown="if(event.key==='Enter') searchPlace()" />
         <button onclick="searchPlace()">장소 검색</button>
+        <input type="text" id="coordInput" placeholder="좌표 붙여넣기 (예: 37.5796, 126.9770)" style="max-width: 240px;" onkeydown="if(event.key==='Enter') applyCoordInput()" />
+        <button class="secondary" onclick="applyCoordInput()">좌표 이동</button>
       </div>
       <div class="history-bar" id="historyBar"></div>
       <div id="map"></div>
@@ -131,6 +133,24 @@
       selectedLon = Number(lon.toFixed(6));
       marker.setLatLng([selectedLat, selectedLon]);
       document.getElementById("coordDisplay").textContent = `${selectedLat}, ${selectedLon}`;
+    }
+
+    function applyCoordInput() {
+      const raw = document.getElementById("coordInput").value.trim();
+      const parts = raw.split(/[,\s]+/).map(Number);
+      if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
+        setStatus("올바른 좌표 형식(예: 37.5796, 126.9770)을 입력하세요.");
+        return;
+      }
+      const [lat, lon] = parts;
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        setStatus("위도(-90~90) 또는 경도(-180~180) 범위를 벗어났습니다.");
+        return;
+      }
+      map.setView([lat, lon], 16);
+      setCoords(lat, lon);
+      addHistory(`${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon);
+      setStatus(`좌표 이동 완료: ${selectedLat}, ${selectedLon}`);
     }
 
     map.on("click", (e) => {
