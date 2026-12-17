@@ -22,3 +22,6 @@ venv/
 node_modules/
 dist/
 build/
+
+# Test fixtures (large local photos)
+tests/fixtures/
