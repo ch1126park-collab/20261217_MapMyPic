@@ -21,8 +21,11 @@
     button.secondary { background: #334155; color: #e2e8f0; }
     button.secondary:hover { background: #475569; }
     .filter-bar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd5e1; }
+    .size-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8; }
+    .size-bar input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; }
     .photo-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .photo-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; font-size: 13px; }
+    .photo-thumb { width: var(--thumb-size, 48px); height: var(--thumb-size, 48px); object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #1e293b; }
     .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
     .photo-name:hover { color: #38bdf8; text-decoration: underline; }
     .preview-box { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; display: none; flex-direction: column; gap: 6px; align-items: center; }
@@ -51,6 +54,11 @@
       <div class="filter-bar">
         <label><input type="checkbox" id="onlyNoGps" checked onchange="renderPhotos()" /> GPS 없는 사진만</label>
         <button class="secondary" onclick="toggleSelectAll()">전체 선택/해제</button>
+      </div>
+      <div class="size-bar">
+        <span>썸네일 크기</span>
+        <input type="range" id="thumbSizeSlider" min="32" max="120" value="48" oninput="updateThumbSize(this.value)" />
+        <span id="thumbSizeLabel">48px</span>
       </div>
       <div class="photo-list" id="photoList"></div>
       <div class="preview-box" id="previewBox">
@@ -155,11 +163,17 @@
         div.className = "photo-item";
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
+          <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="showPreview('${p.path.replace(/\\/g, "\\\\")}', '${p.name}')" />
           <span class="photo-name" title="${p.path}" onclick="showPreview('${p.path.replace(/\\/g, "\\\\")}', '${p.name}')">${p.name}</span>
           <span class="tag ${p.has_gps ? "tag-ok" : "tag-no"}">${p.has_gps ? "GPS 있음" : "GPS 없음"}</span>
         `;
         list.appendChild(div);
       });
+    }
+
+    function updateThumbSize(val) {
+      document.documentElement.style.setProperty("--thumb-size", `${val}px`);
+      document.getElementById("thumbSizeLabel").textContent = `${val}px`;
     }
 
     function showPreview(path, name) {
