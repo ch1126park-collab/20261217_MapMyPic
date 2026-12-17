@@ -72,10 +72,11 @@ def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) 
     return output_path
 
 
-def scan_folder(folder_path: Path) -> list[dict]:
+def scan_folder(folder_path: Path, recursive: bool = False) -> list[dict]:
     """Scan a folder for JPEG files and report their GPS EXIF status."""
+    entries = folder_path.rglob("*") if recursive else folder_path.iterdir()
     results = []
-    for entry in sorted(folder_path.iterdir()):
+    for entry in sorted(entries):
         if entry.is_file() and entry.suffix.lower() in SUPPORTED_EXTENSIONS:
             gps = read_gps_info(entry)
             results.append({

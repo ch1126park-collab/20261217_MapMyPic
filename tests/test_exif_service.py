@@ -60,3 +60,16 @@ def test_scan_folder_filters_jpegs_and_reports_gps(tmp_path: Path):
     assert results[0]["has_gps"] is False
     assert results[1]["has_gps"] is True
     assert abs(results[1]["gps"]["lat"] - 35.6762) < 1e-4
+
+
+def test_scan_folder_recursive_option(tmp_path: Path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    _create_dummy_jpeg(tmp_path / "root.jpg")
+    _create_dummy_jpeg(sub / "nested.jpg")
+
+    flat = scan_folder(tmp_path, recursive=False)
+    assert [r["name"] for r in flat] == ["root.jpg"]
+
+    deep = scan_folder(tmp_path, recursive=True)
+    assert sorted(r["name"] for r in deep) == ["nested.jpg", "root.jpg"]

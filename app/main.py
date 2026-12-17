@@ -51,11 +51,14 @@ def pick_folder():
 
 
 @app.get("/api/photos")
-def list_photos(folder: str = Query(..., description="Local folder path")):
+def list_photos(
+    folder: str = Query(..., description="Local folder path"),
+    recursive: bool = Query(False, description="Include subfolders"),
+):
     folder_path = Path(folder)
     if not folder_path.exists() or not folder_path.is_dir():
         raise HTTPException(status_code=400, detail="유효한 폴더 경로가 아닙니다.")
-    return {"folder": str(folder_path), "photos": scan_folder(folder_path)}
+    return {"folder": str(folder_path), "photos": scan_folder(folder_path, recursive=recursive)}
 
 
 @app.get("/api/photo-file")
