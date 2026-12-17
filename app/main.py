@@ -49,6 +49,7 @@ def pick_folder():
     import subprocess
 
     ps_script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $code = @'
 using System;
 using System.Runtime.InteropServices;
