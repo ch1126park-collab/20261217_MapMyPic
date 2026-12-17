@@ -72,7 +72,7 @@
       </div>
       <div class="filter-bar">
         <label><input type="checkbox" id="onlyNoGps" checked onchange="renderPhotos()" /> GPS 없는 사진만</label>
-        <label><input type="checkbox" id="recursiveCheck" onchange="loadPhotos()" /> 하위 폴더</label>
+        <label><input type="checkbox" id="recursiveCheck" checked onchange="loadPhotos()" /> 하위 폴더</label>
         <select id="sortSelect" onchange="renderPhotos()">
           <option value="name">파일명 순</option>
           <option value="date">촬영일시 순</option>
@@ -102,7 +102,7 @@
       <div id="map"></div>
       <div class="footer">
         <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
-        <label><input type="checkbox" id="overwriteCheck" /> 원본 덮어쓰기 (기본: output/ 저장)</label>
+        <label><input type="checkbox" id="overwriteCheck" checked /> 원본 덮어쓰기 (기본: 켜짐)</label>
         <div class="row">
           <button class="secondary" onclick="clearGps()">GPS 제거</button>
           <button onclick="applyGeotag()">선택 사진에 GPS 적용</button>
@@ -120,6 +120,24 @@
       </div>
       <div class="modal-img-wrap" id="modalImgWrap">
         <img id="modalImg" src="" alt="확대 보기" />
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="overwriteWarnModal">
+    <div class="modal-box" style="max-width: 440px; padding: 18px; gap: 14px;">
+      <div class="modal-header" style="font-size: 15px; font-weight: 700; color: #fbbf24;">
+        <span>⚠️ 원본 덮어쓰기 모드입니다. 진행하시겠습니까?</span>
+      </div>
+      <p style="font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+        현재 설정에서는 GPS 정보 주입 시 원본 사진 파일에 직접 기록됩니다.
+      </p>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px;">
+        <button class="secondary" onclick="dismissOverwriteWarn(true)">다시 보지 않기</button>
+        <div class="row">
+          <button class="secondary" onclick="cancelOverwriteMode()">실행 취소</button>
+          <button onclick="dismissOverwriteWarn(false)">진행(확인)</button>
+        </div>
       </div>
     </div>
   </div>
@@ -648,6 +666,25 @@
 
     function setStatus(msg) {
       document.getElementById("statusMsg").textContent = msg;
+    }
+
+    (function initOverwriteWarn() {
+      if (localStorage.getItem("mapmypic_hide_overwrite_warn") !== "1") {
+        document.getElementById("overwriteWarnModal").classList.add("open");
+      }
+    })();
+
+    function dismissOverwriteWarn(neverShowAgain) {
+      if (neverShowAgain) {
+        localStorage.setItem("mapmypic_hide_overwrite_warn", "1");
+      }
+      document.getElementById("overwriteWarnModal").classList.remove("open");
+    }
+
+    function cancelOverwriteMode() {
+      document.getElementById("overwriteCheck").checked = false;
+      document.getElementById("overwriteWarnModal").classList.remove("open");
+      setStatus("원본 덮어쓰기가 해제되었습니다 (output/ 폴더에 저장).");
     }
 
     window.addEventListener("beforeunload", () => {
