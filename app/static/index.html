@@ -511,6 +511,12 @@
       draggedFiles = checked.includes(p.path) ? checked : [p.path];
       e.dataTransfer.effectAllowed = "copy";
       e.dataTransfer.setData("text/plain", `${draggedFiles.length}장`);
+      const ghost = document.createElement("div");
+      ghost.textContent = `📷 ${draggedFiles.length}장`;
+      ghost.style.cssText = "position:fixed;top:-100px;left:-100px;padding:4px 10px;background:#0284c7;color:#fff;border-radius:999px;font-size:12px;font-weight:700;pointer-events:none;";
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, -16, -16);
+      setTimeout(() => ghost.remove(), 0);
       setStatus(`${draggedFiles.length}장의 사진을 지도 위로 드래그 중...`);
     }
 
