@@ -23,6 +23,9 @@
     .filter-bar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd5e1; }
     .size-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8; }
     .size-bar input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; }
+    .history-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #94a3b8; }
+    .history-chip { background: #1e293b; border: 1px solid #475569; color: #e2e8f0; padding: 3px 8px; border-radius: 999px; font-size: 11px; cursor: pointer; }
+    .history-chip:hover { border-color: #38bdf8; color: #38bdf8; }
     .photo-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .photo-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; font-size: 13px; }
     .photo-thumb { width: var(--thumb-size, 48px); height: var(--thumb-size, 48px); object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #1e293b; }
@@ -71,6 +74,7 @@
         <input type="text" id="searchInput" placeholder="장소 이름 검색 (예: 경복궁, 도쿄 타워)" onkeydown="if(event.key==='Enter') searchPlace()" />
         <button onclick="searchPlace()">장소 검색</button>
       </div>
+      <div class="history-bar" id="historyBar"></div>
       <div id="map"></div>
       <div class="footer">
         <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
@@ -91,6 +95,36 @@
     }).addTo(map);
 
     let marker = L.marker([selectedLat, selectedLon]).addTo(map);
+    let existingMarkersLayer = L.layerGroup().addTo(map);
+    let coordHistory = JSON.parse(localStorage.getItem("mapmypic_history") || "[]");
+
+    function renderHistory() {
+      const bar = document.getElementById("historyBar");
+      if (!coordHistory.length) {
+        bar.innerHTML = "";
+        return;
+      }
+      bar.innerHTML = "<span>최근 위치:</span>" + coordHistory.map((h, i) =>
+        `<button class="history-chip" onclick="useHistory(${i})">${h.label}</button>`
+      ).join("");
+    }
+
+    function addHistory(label, lat, lon) {
+      const cleanLabel = label.slice(0, 18);
+      coordHistory = [{ label: cleanLabel, lat, lon }, ...coordHistory.filter(h => h.label !== cleanLabel)].slice(0, 5);
+      localStorage.setItem("mapmypic_history", JSON.stringify(coordHistory));
+      renderHistory();
+    }
+
+    function useHistory(idx) {
+      const h = coordHistory[idx];
+      if (!h) return;
+      map.setView([h.lat, h.lon], 16);
+      setCoords(h.lat, h.lon);
+      setStatus(`최근 위치 적용: ${h.label}`);
+    }
+
+    renderHistory();
 
     function setCoords(lat, lon) {
       selectedLat = Number(lat.toFixed(6));
@@ -118,6 +152,7 @@
         const lon = parseFloat(data[0].lon);
         map.setView([lat, lon], 16);
         setCoords(lat, lon);
+        addHistory(q, lat, lon);
         setStatus(`이동 완료: ${data[0].display_name}`);
       } catch (err) {
         setStatus("장소 검색 중 오류가 발생했습니다.");
@@ -150,7 +185,20 @@
       const data = await res.json();
       photos = data.photos;
       renderPhotos();
+      renderExistingMarkers();
       setStatus(`총 ${photos.length}장의 JPEG 사진을 불러왔습니다.`);
+    }
+
+    function renderExistingMarkers() {
+      existingMarkersLayer.clearLayers();
+      photos.filter(p => p.has_gps && p.gps).forEach(p => {
+        L.circleMarker([p.gps.lat, p.gps.lon], {
+          radius: 6,
+          color: "#22c55e",
+          fillColor: "#4ade80",
+          fillOpacity: 0.85
+        }).bindPopup(`📷 ${p.name}`).addTo(existingMarkersLayer);
+      });
     }
 
     function renderPhotos() {
@@ -229,6 +277,7 @@
         return;
       }
       const data = await res.json();
+      addHistory(`${selectedLat.toFixed(3)}, ${selectedLon.toFixed(3)}`, selectedLat, selectedLon);
       setStatus(`완료! ${data.count}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
       await loadPhotos();
     }
