@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
@@ -7,7 +8,14 @@ from app.exif_service import scan_folder, write_gps_info
 
 app = FastAPI(title="MapMyPic")
 
-STATIC_DIR = Path(__file__).parent / "static"
+
+def _get_static_dir() -> Path:
+    if hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "app" / "static"
+    return Path(__file__).parent / "static"
+
+
+STATIC_DIR = _get_static_dir()
 
 
 class GeotagRequest(BaseModel):
