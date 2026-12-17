@@ -90,7 +90,10 @@
       <div class="footer">
         <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
         <label><input type="checkbox" id="overwriteCheck" /> 원본 덮어쓰기 (기본: output/ 저장)</label>
-        <button onclick="applyGeotag()">선택 사진에 GPS 적용</button>
+        <div class="row">
+          <button class="secondary" onclick="clearGps()">GPS 제거</button>
+          <button onclick="applyGeotag()">선택 사진에 GPS 적용</button>
+        </div>
       </div>
     </section>
   </div>
@@ -296,10 +299,13 @@
       }
     })();
 
+    let currentPhotoIdx = -1;
+
     function selectPhoto(idx) {
       const filtered = getFilteredPhotos();
       const p = filtered[idx];
       if (!p) return;
+      currentPhotoIdx = idx;
       showPreview(p.path, p.name);
       if (p.has_gps && p.gps) {
         map.setView([p.gps.lat, p.gps.lon], 16);
@@ -307,6 +313,19 @@
         setStatus(`기존 GPS 위치 표시: ${p.name}`);
       }
     }
+
+    document.addEventListener("keydown", (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+      const filtered = getFilteredPhotos();
+      if (!filtered.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        selectPhoto(Math.min(currentPhotoIdx + 1, filtered.length - 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        selectPhoto(Math.max(currentPhotoIdx - 1, 0));
+      }
+    });
 
     function showPreview(path, name) {
       const box = document.getElementById("previewBox");
@@ -350,6 +369,28 @@
 
       addHistory(`${selectedLat.toFixed(3)}, ${selectedLon.toFixed(3)}`, selectedLat, selectedLon);
       setStatus(`완료! ${done} / ${files.length}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
+      await loadPhotos();
+    }
+
+    async function clearGps() {
+      const files = Array.from(document.querySelectorAll(".photo-check:checked")).map(c => c.value);
+      if (!files.length) {
+        setStatus("GPS를 제거할 사진을 1장 이상 선택하세요.");
+        return;
+      }
+      const overwrite = document.getElementById("overwriteCheck").checked;
+      setStatus(`${files.length}장의 GPS 정보 제거 중...`);
+      const res = await fetch("/api/clear-gps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ files, overwrite })
+      });
+      if (!res.ok) {
+        setStatus("GPS 제거 중 오류가 발생했습니다.");
+        return;
+      }
+      const data = await res.json();
+      setStatus(`GPS 제거 완료! ${data.count}장 처리됨`);
       await loadPhotos();
     }
 

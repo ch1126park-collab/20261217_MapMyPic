@@ -74,3 +74,14 @@ def test_scan_folder_recursive_option(tmp_path: Path):
 
     deep = scan_folder(tmp_path, recursive=True)
     assert sorted(r["name"] for r in deep) == ["nested.jpg", "root.jpg"]
+
+
+def test_clear_gps_info(tmp_path: Path):
+    from app.exif_service import clear_gps_info
+
+    src = _create_dummy_jpeg(tmp_path / "tagged.jpg")
+    write_gps_info(src, lat=37.5665, lon=126.9780, output_path=src)
+    assert read_gps_info(src) is not None
+
+    clear_gps_info(src, output_path=src)
+    assert read_gps_info(src) is None

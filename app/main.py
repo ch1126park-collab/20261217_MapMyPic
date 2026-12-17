@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from app.exif_service import scan_folder, write_gps_info
+from app.exif_service import scan_folder, write_gps_info, clear_gps_info
 
 app = FastAPI(title="MapMyPic")
 
@@ -25,6 +25,11 @@ class GeotagRequest(BaseModel):
     files: list[str]
     lat: float
     lon: float
+    overwrite: bool = False
+
+
+class ClearGpsRequest(BaseModel):
+    files: list[str]
     overwrite: bool = False
 
 
@@ -84,6 +89,23 @@ def geotag_photos(req: GeotagRequest):
         updated.append(str(out))
 
     return {"updated": updated, "count": len(updated)}
+
+
+@app.post("/api/clear-gps")
+def clear_gps_photos(req: ClearGpsRequest):
+    if not req.files:
+        raise HTTPException(status_code=400, detail="선택된 파일이 없습니다.")
+
+    cleared = []
+    for file_str in req.files:
+        src = Path(file_str)
+        if not src.exists() or not src.is_file():
+            continue
+        out = src if req.overwrite else src.parent / "output" / src.name
+        clear_gps_info(src, output_path=out)
+        cleared.append(str(out))
+
+    return {"cleared": cleared, "count": len(cleared)}
 
 
 @app.post("/api/shutdown")

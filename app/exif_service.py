@@ -75,6 +75,26 @@ def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) 
     return output_path
 
 
+def clear_gps_info(image_path: Path, output_path: Path) -> Path:
+    """Remove GPS EXIF metadata from a JPEG file."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if image_path.resolve() != output_path.resolve():
+        shutil.copy2(image_path, output_path)
+
+    try:
+        exif_dict = piexif.load(str(output_path))
+    except Exception:
+        return output_path
+
+    if exif_dict.get("GPS"):
+        exif_dict["GPS"] = {}
+        exif_bytes = piexif.dump(exif_dict)
+        with Image.open(output_path) as img:
+            img.save(output_path, format="JPEG", exif=exif_bytes, quality=95)
+
+    return output_path
+
+
 def read_taken_at(image_path: Path) -> str | None:
     """Read EXIF DateTimeOriginal string if present."""
     try:
