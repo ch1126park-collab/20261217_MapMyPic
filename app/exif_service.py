@@ -72,6 +72,18 @@ def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) 
     return output_path
 
 
+def read_taken_at(image_path: Path) -> str | None:
+    """Read EXIF DateTimeOriginal string if present."""
+    try:
+        exif_dict = piexif.load(str(image_path))
+        raw = exif_dict.get("Exif", {}).get(piexif.ExifIFD.DateTimeOriginal)
+        if isinstance(raw, bytes):
+            return raw.decode("ascii", errors="ignore").strip() or None
+        return str(raw).strip() if raw else None
+    except Exception:
+        return None
+
+
 def scan_folder(folder_path: Path, recursive: bool = False) -> list[dict]:
     """Scan a folder for JPEG files and report their GPS EXIF status."""
     entries = folder_path.rglob("*") if recursive else folder_path.iterdir()
@@ -84,5 +96,6 @@ def scan_folder(folder_path: Path, recursive: bool = False) -> list[dict]:
                 "path": str(entry),
                 "has_gps": gps is not None,
                 "gps": gps,
+                "taken_at": read_taken_at(entry),
             })
     return results

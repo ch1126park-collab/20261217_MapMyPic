@@ -31,6 +31,8 @@
     .photo-thumb { width: var(--thumb-size, 48px); height: var(--thumb-size, 48px); object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #1e293b; }
     .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
     .photo-name:hover { color: #38bdf8; text-decoration: underline; }
+    .photo-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .photo-date { font-size: 11px; color: #64748b; }
     .preview-box { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; display: none; flex-direction: column; gap: 6px; align-items: center; }
     .preview-box img { max-width: 100%; max-height: 150px; border-radius: 4px; object-fit: contain; }
     .preview-title { font-size: 11px; color: #94a3b8; width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -234,7 +236,10 @@
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
           <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="selectPhoto(${idx})" />
-          <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
+          <div class="photo-meta">
+            <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
+            ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
+          </div>
           <span class="tag ${p.has_gps ? "tag-ok" : "tag-no"}">${p.has_gps ? "GPS 있음" : "GPS 없음"}</span>
         `;
         list.appendChild(div);
@@ -288,19 +293,28 @@
         return;
       }
       const overwrite = document.getElementById("overwriteCheck").checked;
-      setStatus(`${files.length}장에 GPS 정보 기록 중...`);
-      const res = await fetch("/api/geotag", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files, lat: selectedLat, lon: selectedLon, overwrite })
-      });
-      if (!res.ok) {
-        setStatus("GPS 기록 중 오류가 발생했습니다.");
-        return;
+      const chunkSize = 10;
+      let done = 0;
+
+      for (let i = 0; i < files.length; i += chunkSize) {
+        const chunk = files.slice(i, i + chunkSize);
+        const pct = Math.round((done / files.length) * 100);
+        setStatus(`GPS 기록 중: ${done} / ${files.length}장 (${pct}%)`);
+        const res = await fetch("/api/geotag", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ files: chunk, lat: selectedLat, lon: selectedLon, overwrite })
+        });
+        if (!res.ok) {
+          setStatus("GPS 기록 중 오류가 발생했습니다.");
+          return;
+        }
+        const data = await res.json();
+        done += data.count;
       }
-      const data = await res.json();
+
       addHistory(`${selectedLat.toFixed(3)}, ${selectedLon.toFixed(3)}`, selectedLat, selectedLon);
-      setStatus(`완료! ${data.count}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
+      setStatus(`완료! ${done} / ${files.length}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
       await loadPhotos();
     }
 
