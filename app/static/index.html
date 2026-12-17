@@ -114,7 +114,9 @@
   <div class="modal-backdrop" id="photoModal" onclick="if(event.target===this) closeModal()">
     <div class="modal-box">
       <div class="modal-header">
-        <span id="modalTitle"></span>
+        <span id="modalTitle" style="font-weight: 600;"></span>
+        <span id="modalDate" style="font-size: 12px; color: #94a3b8;"></span>
+        <span id="modalSelectBadge" class="tag"></span>
         <span id="modalZoomLabel" style="color:#94a3b8; margin-left:auto;">100%</span>
         <button class="secondary" onclick="closeModal()">✕ 닫기</button>
       </div>
@@ -458,6 +460,14 @@
       document.getElementById("modalZoomLabel").textContent = `${Math.round(modalZoom * 100)}%`;
     }
 
+    function updateModalSelectBadge() {
+      const checks = document.querySelectorAll(".photo-check");
+      const badge = document.getElementById("modalSelectBadge");
+      const checked = Boolean(checks[currentPhotoIdx]?.checked);
+      badge.textContent = checked ? "✓ 선택됨" : "미선택";
+      badge.className = `tag ${checked ? "tag-mmp" : "tag-no"}`;
+    }
+
     function openModal(idx) {
       const filtered = getFilteredPhotos();
       if (idx < 0 || idx >= filtered.length) return;
@@ -465,6 +475,8 @@
       const p = filtered[idx];
       document.getElementById("modalImg").src = `/api/photo-file?path=${encodeURIComponent(p.path)}`;
       document.getElementById("modalTitle").textContent = p.name;
+      document.getElementById("modalDate").textContent = p.taken_at || "";
+      updateModalSelectBadge();
       panX = 0;
       panY = 0;
       setModalZoom(1.0);
@@ -525,6 +537,7 @@
           const checks = document.querySelectorAll(".photo-check");
           if (checks[currentPhotoIdx]) {
             checks[currentPhotoIdx].checked = !checks[currentPhotoIdx].checked;
+            updateModalSelectBadge();
             setStatus(`${checks[currentPhotoIdx].checked ? "선택됨" : "선택 해제"}: ${filtered[currentPhotoIdx]?.name || ""}`);
           }
         }
