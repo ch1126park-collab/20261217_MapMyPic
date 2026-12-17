@@ -20,7 +20,8 @@
     button:hover { background: #7dd3fc; }
     button.secondary { background: #334155; color: #e2e8f0; }
     button.secondary:hover { background: #475569; }
-    .filter-bar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd5e1; }
+    .filter-bar { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #cbd5e1; gap: 6px; flex-wrap: wrap; }
+    .filter-bar select { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 3px 6px; font-size: 12px; }
     .size-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8; }
     .size-bar input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; }
     .history-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #94a3b8; }
@@ -59,8 +60,12 @@
       </div>
       <div class="filter-bar">
         <label><input type="checkbox" id="onlyNoGps" checked onchange="renderPhotos()" /> GPS 없는 사진만</label>
-        <label><input type="checkbox" id="recursiveCheck" onchange="loadPhotos()" /> 하위 폴더 포함</label>
-        <button class="secondary" onclick="toggleSelectAll()">전체 선택/해제</button>
+        <label><input type="checkbox" id="recursiveCheck" onchange="loadPhotos()" /> 하위 폴더</label>
+        <select id="sortSelect" onchange="renderPhotos()">
+          <option value="name">파일명 순</option>
+          <option value="date">촬영일시 순</option>
+        </select>
+        <button class="secondary" onclick="toggleSelectAll()">전체 선택</button>
       </div>
       <div class="size-bar">
         <span>썸네일 크기</span>
@@ -226,11 +231,38 @@
       });
     }
 
-    function renderPhotos() {
+    function getFilteredPhotos() {
       const onlyNoGps = document.getElementById("onlyNoGps").checked;
+      const sortBy = document.getElementById("sortSelect").value;
+      const filtered = onlyNoGps ? photos.filter(p => !p.has_gps) : [...photos];
+      if (sortBy === "date") {
+        filtered.sort((a, b) => (a.taken_at || "9999").localeCompare(b.taken_at || "9999"));
+      } else {
+        filtered.sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return filtered;
+    }
+
+    let lastCheckedIdx = null;
+
+    function handleCheckClick(e, idx) {
+      const checks = Array.from(document.querySelectorAll(".photo-check"));
+      if (e.shiftKey && lastCheckedIdx !== null) {
+        const start = Math.min(lastCheckedIdx, idx);
+        const end = Math.max(lastCheckedIdx, idx);
+        const targetState = checks[idx].checked;
+        for (let i = start; i <= end; i++) {
+          checks[i].checked = targetState;
+        }
+      }
+      lastCheckedIdx = idx;
+    }
+
+    function renderPhotos() {
       const list = document.getElementById("photoList");
       list.innerHTML = "";
-      const filtered = onlyNoGps ? photos.filter(p => !p.has_gps) : photos;
+      lastCheckedIdx = null;
+      const filtered = getFilteredPhotos();
       filtered.forEach((p, idx) => {
         const div = document.createElement("div");
         div.className = "photo-item";
@@ -238,7 +270,7 @@
         const tagClass = !p.has_gps ? "tag-no" : (isMmp ? "tag-mmp" : "tag-ok");
         const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
         div.innerHTML = `
-          <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} />
+          <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
           <img class="photo-thumb" src="/api/photo-file?path=${encodeURIComponent(p.path)}" loading="lazy" alt="${p.name}" onclick="selectPhoto(${idx})" />
           <div class="photo-meta">
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
@@ -265,8 +297,7 @@
     })();
 
     function selectPhoto(idx) {
-      const onlyNoGps = document.getElementById("onlyNoGps").checked;
-      const filtered = onlyNoGps ? photos.filter(p => !p.has_gps) : photos;
+      const filtered = getFilteredPhotos();
       const p = filtered[idx];
       if (!p) return;
       showPreview(p.path, p.name);
