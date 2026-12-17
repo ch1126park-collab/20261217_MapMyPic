@@ -494,6 +494,13 @@
         } else if (e.key === "ArrowDown") {
           e.preventDefault();
           setModalZoom(modalZoom - 0.25);
+        } else if (e.key === " ") {
+          e.preventDefault();
+          const checks = document.querySelectorAll(".photo-check");
+          if (checks[currentPhotoIdx]) {
+            checks[currentPhotoIdx].checked = !checks[currentPhotoIdx].checked;
+            setStatus(`${checks[currentPhotoIdx].checked ? "선택됨" : "선택 해제"}: ${filtered[currentPhotoIdx]?.name || ""}`);
+          }
         }
         return;
       }
