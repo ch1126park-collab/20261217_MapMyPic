@@ -49,6 +49,12 @@
     .map-pane { flex: 1; min-width: 300px; display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow: hidden; }
     #map { flex: 1; border-radius: 8px; border: 1px solid #334155; min-height: 300px; }
     .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #1e293b; padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 13px; flex-wrap: wrap; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.88); display: none; align-items: center; justify-content: center; z-index: 9999; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { background: #1e293b; border: 1px solid #475569; border-radius: 10px; padding: 12px; max-width: 90vw; max-height: 90vh; display: flex; flex-direction: column; gap: 8px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #e2e8f0; gap: 12px; }
+    .modal-img-wrap { overflow: hidden; display: flex; align-items: center; justify-content: center; max-width: 85vw; max-height: 80vh; background: #0f172a; border-radius: 6px; }
+    .modal-img-wrap img { max-width: 85vw; max-height: 80vh; object-fit: contain; transition: transform 0.1s ease-out; transform-origin: center center; }
   </style>
 </head>
 <body>
@@ -79,7 +85,7 @@
       </div>
       <div class="photo-list" id="photoList"></div>
       <div class="preview-box" id="previewBox">
-        <img id="previewImg" src="" alt="미리보기" />
+        <img id="previewImg" src="" alt="미리보기" ondblclick="openModal(currentPhotoIdx)" title="더블클릭하여 확대 보기" style="cursor: zoom-in;" />
         <span class="preview-title" id="previewTitle"></span>
       </div>
     </aside>
@@ -102,6 +108,19 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <div class="modal-backdrop" id="photoModal" onclick="if(event.target===this) closeModal()">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="modalTitle"></span>
+        <span id="modalZoomLabel" style="color:#94a3b8; margin-left:auto;">100%</span>
+        <button class="secondary" onclick="closeModal()">✕ 닫기</button>
+      </div>
+      <div class="modal-img-wrap" id="modalImgWrap">
+        <img id="modalImg" src="" alt="확대 보기" />
+      </div>
+    </div>
   </div>
 
   <script>
@@ -295,9 +314,9 @@
         const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
-          <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" />
+          <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})" />
           <div class="photo-meta">
-            <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
+            <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})">${p.name}</span>
             <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
             <span class="tag ${tagClass}">${tagText}</span>
@@ -369,7 +388,59 @@
       }
     }
 
+    let modalZoom = 1.0;
+
+    function isModalOpen() {
+      return document.getElementById("photoModal").classList.contains("open");
+    }
+
+    function setModalZoom(z) {
+      modalZoom = Math.min(5.0, Math.max(0.5, z));
+      document.getElementById("modalImg").style.transform = `scale(${modalZoom})`;
+      document.getElementById("modalZoomLabel").textContent = `${Math.round(modalZoom * 100)}%`;
+    }
+
+    function openModal(idx) {
+      const filtered = getFilteredPhotos();
+      if (idx < 0 || idx >= filtered.length) return;
+      selectPhoto(idx);
+      const p = filtered[idx];
+      document.getElementById("modalImg").src = `/api/photo-file?path=${encodeURIComponent(p.path)}`;
+      document.getElementById("modalTitle").textContent = p.name;
+      setModalZoom(1.0);
+      document.getElementById("photoModal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("photoModal").classList.remove("open");
+    }
+
+    document.getElementById("modalImgWrap").addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setModalZoom(modalZoom + delta);
+    }, { passive: false });
+
     document.addEventListener("keydown", (e) => {
+      if (isModalOpen()) {
+        const filtered = getFilteredPhotos();
+        if (e.key === "Escape") {
+          closeModal();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          openModal(Math.max(currentPhotoIdx - 1, 0));
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          openModal(Math.min(currentPhotoIdx + 1, filtered.length - 1));
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setModalZoom(modalZoom + 0.25);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setModalZoom(modalZoom - 0.25);
+        }
+        return;
+      }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
       const filtered = getFilteredPhotos();
       if (!filtered.length) return;
