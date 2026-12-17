@@ -29,6 +29,7 @@
     .history-chip:hover { border-color: #38bdf8; color: #38bdf8; }
     .photo-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .photo-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; font-size: 13px; }
+    .photo-item.active { border-color: #38bdf8; background: #0c1a2e; }
     .photo-thumb { width: var(--thumb-size, 48px); height: var(--thumb-size, 48px); object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #1e293b; }
     .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
     .photo-name:hover { color: #38bdf8; text-decoration: underline; }
@@ -103,10 +104,14 @@
     let selectedLat = 37.5796;
     let selectedLon = 126.9770;
 
-    const map = L.map("map").setView([selectedLat, selectedLon], 14);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(map);
+    });
+    const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "&copy; Esri"
+    });
+    const map = L.map("map", { layers: [osmLayer] }).setView([selectedLat, selectedLon], 14);
+    L.control.layers({ "일반 지도": osmLayer, "위성 지도": satLayer }).addTo(map);
 
     let marker = L.marker([selectedLat, selectedLon]).addTo(map);
     let existingMarkersLayer = L.layerGroup().addTo(map);
@@ -306,6 +311,10 @@
       const p = filtered[idx];
       if (!p) return;
       currentPhotoIdx = idx;
+      document.querySelectorAll(".photo-item").forEach((el, i) => {
+        el.classList.toggle("active", i === idx);
+        if (i === idx) el.scrollIntoView({ block: "nearest" });
+      });
       showPreview(p.path, p.name);
       if (p.has_gps && p.gps) {
         map.setView([p.gps.lat, p.gps.lon], 16);
