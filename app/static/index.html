@@ -540,6 +540,13 @@
             updateModalSelectBadge();
             setStatus(`${checks[currentPhotoIdx].checked ? "선택됨" : "선택 해제"}: ${filtered[currentPhotoIdx]?.name || ""}`);
           }
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const p = filtered[currentPhotoIdx];
+          if (p) {
+            closeModal();
+            applyGeotagForFiles([p.path], selectedLat, selectedLon);
+          }
         }
         return;
       }
