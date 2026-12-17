@@ -35,7 +35,8 @@
     .photo-thumb { width: var(--thumb-size, 48px); height: var(--thumb-size, 48px); object-fit: cover; border-radius: 4px; flex-shrink: 0; background: #1e293b; }
     .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
     .photo-name:hover { color: #38bdf8; text-decoration: underline; }
-    .photo-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .photo-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+    .photo-path { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .photo-date { font-size: 11px; color: #64748b; }
     .preview-box { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; display: none; flex-direction: column; gap: 6px; align-items: center; }
     .preview-box img { max-width: 100%; max-height: 150px; border-radius: 4px; object-fit: contain; }
@@ -269,6 +270,17 @@
       lastCheckedIdx = idx;
     }
 
+    function formatFolderLabel(filePath) {
+      const idx = Math.max(filePath.lastIndexOf("\\"), filePath.lastIndexOf("/"));
+      if (idx <= 0) return "";
+      const dir = filePath.slice(0, idx);
+      const sepIdx = Math.max(dir.lastIndexOf("\\"), dir.lastIndexOf("/"));
+      if (sepIdx <= 0) return dir;
+      const folderName = dir.slice(sepIdx + 1);
+      const parentPath = dir.slice(0, sepIdx + 1);
+      return `${folderName} ( ${parentPath})`;
+    }
+
     function renderPhotos() {
       const list = document.getElementById("photoList");
       list.innerHTML = "";
@@ -285,6 +297,7 @@
           <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" />
           <div class="photo-meta">
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})">${p.name}</span>
+            <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
           </div>
           <span class="tag ${tagClass}">${tagText}</span>
