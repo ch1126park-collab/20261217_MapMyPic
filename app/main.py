@@ -52,50 +52,67 @@ def favicon():
 
 
 @app.get("/api/pick-folder")
-def pick_folder():
+def pick_folder(current: str = Query("", description="Initial folder path")):
     """Open a native Windows FOS_PICKFOLDERS dialog via STA PowerShell."""
     import subprocess
 
-    ps_script = r"""
+    init_dir = str(Path(current)) if current and Path(current).is_dir() else str(Path.cwd())
+    escaped_dir = init_dir.replace("'", "''")
+
+    ps_script = f"""
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$initDir = '{escaped_dir}'
 $code = @'
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
-public class FolderPicker {
+public class FolderPicker {{
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IntPtr ppv);
-    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog {}
+    static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IShellItem ppv);
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog {{}}
     [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IFileDialog {
+    interface IFileDialog {{
         [PreserveSig] int Show(IntPtr parent);
         void SetFileTypes(); void SetFileTypeIndex(); void GetFileTypeIndex(); void Advise(); void Unadvise();
-        void SetOptions(uint fos); void GetOptions(out uint fos); void SetDefaultFolder(); void SetFolder();
-        void GetFolder(); void GetCurrentSelection(); void SetFileName(); void GetFileName();
+        void SetOptions(uint fos); void GetOptions(out uint fos);
+        void SetDefaultFolder(IShellItem psi);
+        void SetFolder(IShellItem psi);
+        void GetFolder(); void GetCurrentSelection();
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetFileName();
         void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
         void SetOkButtonLabel(); void SetFileNameLabel();
         void GetResult(out IShellItem ppsi);
-    }
+    }}
     [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IShellItem {
+    interface IShellItem {{
         void BindToHandler(); void GetParent();
         void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
-    }
-    public static string Pick() {
+    }}
+    public static string Pick(string initialDir) {{
         var dlg = (IFileDialog)new FileOpenDialog();
         uint opts; dlg.GetOptions(out opts);
-        dlg.SetOptions(opts | 0x20 | 0x40); // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM
+        dlg.SetOptions(opts | 0x20 | 0x40);
         dlg.SetTitle("사진 폴더 선택");
-        if (dlg.Show(IntPtr.Zero) == 0) {
+        if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir)) {{
+            Guid iid = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+            IShellItem folderItem;
+            if (SHCreateItemFromParsingName(initialDir, IntPtr.Zero, ref iid, out folderItem) == 0) {{
+                dlg.SetFolder(folderItem);
+                dlg.SetFileName(Path.GetFileName(initialDir.TrimEnd('\\\\', '/')));
+            }}
+        }}
+        if (dlg.Show(IntPtr.Zero) == 0) {{
             IShellItem item; dlg.GetResult(out item);
             string path; item.GetDisplayName(0x80058000, out path);
             return path;
-        }
+        }}
         return "";
-    }
-}
+    }}
+}}
 '@
 Add-Type -TypeDefinition $code -Language CSharp
-[FolderPicker]::Pick()
+[FolderPicker]::Pick($initDir)
 """
     res = subprocess.run(
         ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
