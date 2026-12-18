@@ -779,9 +779,6 @@
       setStatus("원본 덮어쓰기가 해제되었습니다 (output/ 폴더에 저장).");
     }
 
-    window.addEventListener("beforeunload", () => {
-      navigator.sendBeacon("/api/shutdown");
-    });
   </script>
 </body>
 </html>

@@ -132,11 +132,14 @@ def get_photo_thumb(path: str = Query(...), size: int = Query(180, ge=48, le=400
     file_path = Path(path)
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
-    with Image.open(file_path) as img:
-        img = ImageOps.exif_transpose(img)
-        img.thumbnail((size, size))
-        buf = io.BytesIO()
-        img.convert("RGB").save(buf, format="JPEG", quality=80)
+    try:
+        with Image.open(file_path) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((size, size))
+            buf = io.BytesIO()
+            img.convert("RGB").save(buf, format="JPEG", quality=80)
+    except Exception:
+        raise HTTPException(status_code=404, detail="썸네일을 생성할 수 없습니다.")
     return Response(
         content=buf.getvalue(),
         media_type="image/jpeg",
@@ -155,8 +158,11 @@ def geotag_photos(req: GeotagRequest):
         if not src.exists() or not src.is_file():
             continue
         out = src if req.overwrite else src.parent / "output" / src.name
-        write_gps_info(src, lat=req.lat, lon=req.lon, output_path=out)
-        updated.append(str(out))
+        try:
+            write_gps_info(src, lat=req.lat, lon=req.lon, output_path=out)
+            updated.append(str(out))
+        except Exception:
+            continue
 
     return {"updated": updated, "count": len(updated)}
 
