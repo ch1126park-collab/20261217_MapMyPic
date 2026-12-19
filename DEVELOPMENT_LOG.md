@@ -22,3 +22,15 @@
   - `하위 폴더` 및 `원본 덮어쓰기` 기본 체크 + 최초 실행 안내 팝업(`다시 보지 않기` / `실행 취소` / `진행(확인)`)
 - `launcher.py`, `build_exe.ps1`, `app/static/app.ico`: PyInstaller(`--onefile`) 기반 단일 실행 파일(`dist/MapMyPic.exe`) 빌드 및 브라우저 종료 시 서버 자동 종료
 - `.github/workflows/release.yml`: 태그(`v*`) 푸시 시 Windows `MapMyPic.exe` 자동 빌드 및 GitHub Release 업로드
+
+### 4. 안정성 및 사용성 추가 개선
+- `launcher.py`: 실행 시 `8000`번부터 사용 가능한 빈 포트 자동 탐색
+- `app/main.py` / `app/static/index.html`:
+  - `/favicon.ico`로 `app.ico` 제공하여 브라우저 탭 파비콘 적용
+  - Google Maps Plus Code(예: `75GC+H8V`) 직접 디코딩으로 해외 주소 정확도 개선
+  - 손상/비표준 이미지(`UnidentifiedImageError` 등) 예외 처리로 `/api/thumb`, `/api/geotag` 500 오류 방지
+  - 새로고침/탭 이동 시 서버가 꺼지지 않도록 `beforeunload` 기반 `/api/shutdown` 호출 제거
+  - `[폴더 찾기]` 다이얼로그 열 때 현재 입력된 폴더 경로 기본 선택(`SetFolder` / `SetFileName`)
+  - 상단 헤더 `[? 도움말]` 버튼 및 단축키 안내 모달 추가
+- `.github/workflows/test.yml`: `main` 푸시 및 PR 시 `pytest -v` 자동 실행 CI 워크플로우 추가
+- `build_exe.ps1`: 빌드 시 `C:\DATA\Development\20260421_ChansPhotoFrame_byAI\Tools\MapMyPic\MapMyPic.exe`로 자동 배포
