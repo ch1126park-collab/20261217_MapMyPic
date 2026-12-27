@@ -61,11 +61,18 @@ namespace MapMyPic
                     if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir))
                     {
                         Guid iid = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+                        string trimmed = initialDir.TrimEnd('\\', '/');
+                        string parentDir = Path.GetDirectoryName(trimmed);
+                        string folderName = Path.GetFileName(trimmed);
+                        string openDir = (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir)) ? parentDir : trimmed;
                         IShellItem folderItem;
-                        if (SHCreateItemFromParsingName(initialDir, IntPtr.Zero, ref iid, out folderItem) == 0)
+                        if (SHCreateItemFromParsingName(openDir, IntPtr.Zero, ref iid, out folderItem) == 0)
                         {
                             dlg.SetFolder(folderItem);
-                            dlg.SetFileName(Path.GetFileName(initialDir.TrimEnd('\\', '/')));
+                            if (!string.IsNullOrEmpty(folderName) && openDir != trimmed)
+                            {
+                                dlg.SetFileName(folderName);
+                            }
                         }
                     }
                     using (System.Windows.Forms.Form owner = new System.Windows.Forms.Form())
