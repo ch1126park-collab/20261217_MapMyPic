@@ -614,7 +614,26 @@
       return `${folderName} ( ${parentPath})`;
     }
 
+    const ADDR_CACHE_KEY = "mapmypic_addr_cache";
     const photoAddrCache = new Map();
+    (function loadAddrCache() {
+      try {
+        const raw = localStorage.getItem(ADDR_CACHE_KEY);
+        if (!raw) return;
+        const obj = JSON.parse(raw);
+        Object.keys(obj).forEach(k => photoAddrCache.set(k, obj[k]));
+      } catch (e) {}
+    })();
+
+    function saveAddrCache() {
+      try {
+        const entries = Array.from(photoAddrCache.entries()).slice(-500);
+        const obj = {};
+        entries.forEach(([k, v]) => { obj[k] = v; });
+        localStorage.setItem(ADDR_CACHE_KEY, JSON.stringify(obj));
+      } catch (e) {}
+    }
+
     const photoAddrQueue = [];
     let photoAddrWorking = false;
 
@@ -648,6 +667,7 @@
           const short = formatShortKoAddr(data);
           const full = data.display_name || short;
           photoAddrCache.set(key, { short, full });
+          saveAddrCache();
           el.textContent = short ? `📍 ${short}` : "";
           el.title = full;
           document.querySelectorAll(`[data-addr-key="${key}"]`).forEach(other => {
@@ -739,11 +759,30 @@
       renderedCount = end;
     }
 
+    function updateFilterCounts() {
+      const sel = document.getElementById("gpsFilterSelect");
+      if (!sel) return;
+      const total = photos.length;
+      const noGps = photos.filter(p => !p.has_gps).length;
+      const lowOrMed = photos.filter(p => p.has_gps && p.gps && (p.gps.confidence === "medium" || p.gps.confidence === "low")).length;
+      const lowOnly = photos.filter(p => p.has_gps && p.gps && p.gps.confidence === "low").length;
+      const labels = {
+        no_gps: `GPS 없는 사진만 (${noGps})`,
+        all: `전체 보기 (${total})`,
+        low_or_med: `정확도 중간 이하 (${lowOrMed})`,
+        low: `정확도 낮음만 (${lowOnly})`
+      };
+      Array.from(sel.options).forEach(opt => {
+        if (labels[opt.value]) opt.textContent = labels[opt.value];
+      });
+    }
+
     function renderPhotos() {
       const list = document.getElementById("photoList");
       list.innerHTML = "";
       photoAddrQueue.length = 0;
       lastCheckedIdx = null;
+      updateFilterCounts();
       currentFilteredPhotos = getFilteredPhotos();
       renderedCount = 0;
       appendNextPhotoBatch();
