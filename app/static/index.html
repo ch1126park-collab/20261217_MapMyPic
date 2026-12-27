@@ -47,6 +47,11 @@
     .tag-no { background: #7f1d1d; color: #fecaca; }
     .tag-ok { background: #14532d; color: #bbf7d0; }
     .tag-mmp { background: #0c4a6e; color: #bae6fd; }
+    .tag-est-high { background: #115e59; color: #99f6e4; }
+    .tag-est-medium { background: #78350f; color: #fde68a; }
+    .tag-est-low { background: #3f3f46; color: #d4d4d8; }
+    button.estimate-btn { background: #b45309; color: #fef3c7; }
+    button.estimate-btn:hover { background: #d97706; }
     .map-pane { flex: 1; min-width: 300px; display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow: hidden; }
     #map { flex: 1; border-radius: 8px; border: 1px solid #334155; min-height: 300px; }
     .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #1e293b; padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; font-size: 13px; flex-wrap: wrap; }
@@ -108,6 +113,7 @@
         <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
         <label><input type="checkbox" id="overwriteCheck" checked /> 원본 덮어쓰기 (기본: 켜짐)</label>
         <div class="row">
+          <button class="estimate-btn" onclick="estimateGps()">✨ 위치 자동 추정</button>
           <button class="secondary" onclick="clearGps()">GPS 제거</button>
           <button onclick="applyGeotag()">선택 사진에 GPS 적용</button>
         </div>
@@ -164,6 +170,20 @@
         <li><strong>모달 내 Space</strong>: 현재 사진 선택/해제 토글</li>
         <li><strong>모달 내 Enter</strong>: 현재 지도 좌표로 즉시 GPS 적용</li>
       </ul>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="estimateModal" onclick="if(event.target===this) closeEstimateModal()">
+    <div class="modal-box" style="width: 640px; max-width: 92vw; padding: 18px; gap: 12px;">
+      <div class="modal-header" style="font-size: 15px; font-weight: 700; color: #fbbf24;">
+        <span id="estimateModalTitle">✨ 위치 자동 추정 결과 검토</span>
+        <button class="secondary" onclick="closeEstimateModal()">✕ 닫기</button>
+      </div>
+      <div id="estimateList" style="max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px;">
+        <button class="secondary" onclick="closeEstimateModal()">취소</button>
+        <button onclick="applyEstimatedGps()">추정값 일괄 적용</button>
+      </div>
     </div>
   </div>
 
@@ -443,9 +463,22 @@
         div.className = "photo-item";
         div.draggable = true;
         div.ondragstart = (e) => handlePhotoDragStart(e, p);
-        const isMmp = p.has_gps && p.gps && p.gps.source === "mapmypic";
-        const tagClass = !p.has_gps ? "tag-no" : (isMmp ? "tag-mmp" : "tag-ok");
-        const tagText = !p.has_gps ? "GPS 없음" : (isMmp ? "GPS (MapMyPic)" : "GPS (원본)");
+        let tagClass = "tag-no";
+        let tagText = "GPS 없음";
+        if (p.has_gps && p.gps) {
+          if (p.gps.source === "estimated") {
+            const conf = p.gps.confidence || "medium";
+            const confLabel = conf === "high" ? "높음" : (conf === "low" ? "낮음" : "중간");
+            tagClass = `tag-est-${conf}`;
+            tagText = `GPS (추정-${confLabel})`;
+          } else if (p.gps.source === "mapmypic") {
+            tagClass = "tag-mmp";
+            tagText = "GPS (MapMyPic)";
+          } else {
+            tagClass = "tag-ok";
+            tagText = "GPS (원본)";
+          }
+        }
         div.innerHTML = `
           <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
           <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})" />
@@ -800,6 +833,91 @@
       document.getElementById("overwriteCheck").checked = false;
       document.getElementById("overwriteWarnModal").classList.remove("open");
       setStatus("원본 덮어쓰기가 해제되었습니다 (output/ 폴더에 저장).");
+    }
+
+    let pendingEstimates = [];
+
+    function closeEstimateModal() {
+      document.getElementById("estimateModal").classList.remove("open");
+    }
+
+    async function estimateGps() {
+      const folder = document.getElementById("folderInput").value.trim();
+      if (!folder) {
+        setStatus("먼저 사진 폴더를 불러오세요.");
+        return;
+      }
+      const checked = Array.from(document.querySelectorAll(".photo-check:checked")).map(c => c.value);
+      const recursive = document.getElementById("recursiveCheck").checked;
+      setStatus("위치 자동 추정 중...");
+      const res = await fetch("/api/estimate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder, recursive, files: checked.length ? checked : null })
+      });
+      if (!res.ok) {
+        setStatus("위치 추정 중 오류가 발생했습니다.");
+        return;
+      }
+      const data = await res.json();
+      pendingEstimates = data.estimates || [];
+      if (!pendingEstimates.length) {
+        setStatus("추정할 수 있는 위치 근거(인접 시간/폴더명)를 찾지 못했습니다.");
+        return;
+      }
+      const list = document.getElementById("estimateList");
+      list.innerHTML = "";
+      pendingEstimates.forEach((e, idx) => {
+        const confLabel = e.confidence === "high" ? "높음" : (e.confidence === "low" ? "낮음" : "중간");
+        const label = document.createElement("label");
+        label.className = "photo-item";
+        label.style.cursor = "pointer";
+        label.innerHTML = `
+          <input type="checkbox" class="est-check" data-idx="${idx}" ${e.confidence !== "low" ? "checked" : ""} />
+          <div class="photo-meta">
+            <span class="photo-name">${e.name}</span>
+            <span class="photo-path">${e.reason} · ${e.lat}, ${e.lon}</span>
+          </div>
+          <span class="tag tag-est-${e.confidence}">${confLabel}</span>
+        `;
+        list.appendChild(label);
+      });
+      document.getElementById("estimateModalTitle").textContent = `✨ 위치 자동 추정 결과 검토 (${pendingEstimates.length}건)`;
+      document.getElementById("estimateModal").classList.add("open");
+      setStatus(`추정 완료: ${pendingEstimates.length}건 검토 대기`);
+    }
+
+    async function applyEstimatedGps() {
+      const checks = Array.from(document.querySelectorAll(".est-check:checked"));
+      const items = checks.map(c => pendingEstimates[Number(c.dataset.idx)]).filter(Boolean);
+      if (!items.length) {
+        setStatus("적용할 추정 항목을 1개 이상 선택하세요.");
+        return;
+      }
+      const overwrite = document.getElementById("overwriteCheck").checked;
+      closeEstimateModal();
+      let done = 0;
+      for (const item of items) {
+        setStatus(`추정 GPS 기록 중: ${done} / ${items.length}장`);
+        const res = await fetch("/api/geotag", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            files: [item.path],
+            lat: item.lat,
+            lon: item.lon,
+            overwrite,
+            source: "estimated",
+            confidence: item.confidence
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          done += data.count;
+        }
+      }
+      setStatus(`추정 GPS 적용 완료! ${done} / ${items.length}장 저장됨`);
+      await loadPhotos();
     }
 
   </script>
