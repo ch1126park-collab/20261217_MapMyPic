@@ -35,23 +35,41 @@ def extract_place_from_folder(folder_name: str) -> str:
 
 
 def reverse_geocode_arcgis(lat: float, lon: float) -> str:
-    """Convert (lat, lon) to a human-readable address (country/city/street)."""
+    """Convert (lat, lon) to a Korean-preferring human-readable address."""
+    # 1. Try OpenStreetMap Nominatim with Korean language preference.
+    try:
+        n_params = urllib.parse.urlencode({
+            "lat": lat,
+            "lon": lon,
+            "format": "jsonv2",
+            "accept-language": "ko",
+        })
+        n_url = f"https://nominatim.openstreetmap.org/reverse?{n_params}"
+        req = urllib.request.Request(n_url, headers={"User-Agent": "MapMyPic/1.0"})
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            n_data = json.loads(resp.read().decode("utf-8"))
+        display_name = str(n_data.get("display_name") or "").strip()
+        if display_name:
+            return display_name
+    except Exception:
+        pass
+
+    # 2. Fallback to ArcGIS reverse geocoder.
     params = urllib.parse.urlencode({"location": f"{lon},{lat}", "f": "json", "langCode": "ko"})
     url = f"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?{params}"
     try:
         with urllib.request.urlopen(url, timeout=4.0) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         addr = data.get("address") or {}
+        long_label = str(addr.get("LongLabel") or "").strip()
+        if long_label:
+            return long_label
         parts = [
             addr.get("CountryCode") or addr.get("CntryName") or "",
             addr.get("Region") or "",
             addr.get("City") or addr.get("Subregion") or "",
             addr.get("Address") or addr.get("Neighborhood") or "",
         ]
-        # Prefer full LongLabel when available, falling back to assembled parts.
-        long_label = str(addr.get("LongLabel") or "").strip()
-        if long_label:
-            return long_label
         return " ".join(p for p in parts if p).strip()
     except Exception:
         return ""
