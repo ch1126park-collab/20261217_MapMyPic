@@ -117,6 +117,12 @@ namespace MapMyPic
                             string conf = method.Substring(method.IndexOf("MapMyPic-Est:", StringComparison.Ordinal) + 13).Trim(' ', '\r', '\n').ToLowerInvariant();
                             confidence = (conf == "high" || conf == "medium" || conf == "low") ? conf : "medium";
                         }
+                        else if (method.Contains("MapMyPic:"))
+                        {
+                            source = "mapmypic";
+                            string conf = method.Substring(method.IndexOf("MapMyPic:", StringComparison.Ordinal) + 9).Trim(' ', '\r', '\n').ToLowerInvariant();
+                            confidence = (conf == "high" || conf == "medium" || conf == "low") ? conf : null;
+                        }
                         else if (method.Contains("MapMyPic"))
                         {
                             source = "mapmypic";
@@ -177,7 +183,10 @@ namespace MapMyPic
                 }
                 else
                 {
-                    methodText = "ASCII\0\0\0MapMyPic";
+                    if (confidence == "high" || confidence == "medium" || confidence == "low")
+                        methodText = "ASCII\0\0\0MapMyPic:" + confidence;
+                    else
+                        methodText = "ASCII\0\0\0MapMyPic";
                 }
                 img.SetPropertyItem(CreatePropItem(TagGpsProcessingMethod, 7, Encoding.ASCII.GetBytes(methodText), img));
 
