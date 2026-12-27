@@ -577,6 +577,67 @@
       return `${folderName} ( ${parentPath})`;
     }
 
+    const photoAddrCache = new Map();
+    const photoAddrQueue = [];
+    let photoAddrWorking = false;
+
+    function formatShortKoAddr(data) {
+      if (!data) return "";
+      const a = data.address || {};
+      const parts = [];
+      const first = a.state || a.province || "";
+      const second = a.city || a.county || a.borough || "";
+      const third = a.road || a.suburb || a.neighbourhood || a.village || a.town || "";
+      [first, second, third].forEach(p => { if (p && !parts.includes(p)) parts.push(p); });
+      if (parts.length) return parts.join(" ");
+      return data.display_name || "";
+    }
+
+    async function processPhotoAddrQueue() {
+      if (photoAddrWorking) return;
+      photoAddrWorking = true;
+      while (photoAddrQueue.length > 0) {
+        const { key, lat, lon, el } = photoAddrQueue.shift();
+        if (!el || !el.isConnected) continue;
+        if (photoAddrCache.has(key)) {
+          const cached = photoAddrCache.get(key);
+          el.textContent = cached.short ? `📍 ${cached.short}` : "";
+          el.title = cached.full || "";
+          continue;
+        }
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&accept-language=ko`);
+          const data = await res.json();
+          const short = formatShortKoAddr(data);
+          const full = data.display_name || short;
+          photoAddrCache.set(key, { short, full });
+          el.textContent = short ? `📍 ${short}` : "";
+          el.title = full;
+          document.querySelectorAll(`[data-addr-key="${key}"]`).forEach(other => {
+            other.textContent = short ? `📍 ${short}` : "";
+            other.title = full;
+          });
+        } catch (e) {
+          el.textContent = "";
+        }
+      }
+      photoAddrWorking = false;
+    }
+
+    function enqueuePhotoAddress(lat, lon, el) {
+      const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+      el.setAttribute("data-addr-key", key);
+      if (photoAddrCache.has(key)) {
+        const cached = photoAddrCache.get(key);
+        el.textContent = cached.short ? `📍 ${cached.short}` : "";
+        el.title = cached.full || "";
+        return;
+      }
+      el.textContent = "📍 주소 조회 중...";
+      photoAddrQueue.push({ key, lat, lon, el });
+      processPhotoAddrQueue();
+    }
+
     function renderPhotos() {
       const list = document.getElementById("photoList");
       list.innerHTML = "";
@@ -610,9 +671,16 @@
             <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})">${p.name}</span>
             <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
             ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
-            <span class="tag ${tagClass}">${tagText}</span>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+              <span class="tag ${tagClass}">${tagText}</span>
+              ${p.has_gps && p.gps ? `<span class="photo-addr" style="font-size:11px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px;"></span>` : ""}
+            </div>
           </div>
         `;
+        if (p.has_gps && p.gps) {
+          const addrEl = div.querySelector(".photo-addr");
+          if (addrEl) enqueuePhotoAddress(p.gps.lat, p.gps.lon, addrEl);
+        }
         list.appendChild(div);
       });
     }
