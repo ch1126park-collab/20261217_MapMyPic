@@ -37,6 +37,8 @@ namespace MapMyPic
             void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
             void SetOkButtonLabel(); void SetFileNameLabel();
             void GetResult(out IShellItem ppsi);
+            void AddPlace(); void SetDefaultExtension(); void Close(); void SetClientGuid();
+            void ClearClientData();
         }
 
         [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -68,6 +70,8 @@ namespace MapMyPic
                         IShellItem folderItem;
                         if (SHCreateItemFromParsingName(openDir, IntPtr.Zero, ref iid, out folderItem) == 0)
                         {
+                            dlg.ClearClientData();
+                            dlg.SetDefaultFolder(folderItem);
                             dlg.SetFolder(folderItem);
                             if (!string.IsNullOrEmpty(folderName) && openDir != trimmed)
                             {
