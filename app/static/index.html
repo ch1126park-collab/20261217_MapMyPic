@@ -176,6 +176,32 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="folderBrowserModal" onclick="if(event.target===this) closeFolderBrowser()">
+    <div class="modal-box" style="width: 820px; max-width: 94vw; height: 76vh; padding: 16px; gap: 10px;">
+      <div class="modal-header" style="font-size: 15px; font-weight: 700; color: #38bdf8;">
+        <span>📁 사진 폴더 선택</span>
+        <button class="secondary" onclick="closeFolderBrowser()">✕ 닫기</button>
+      </div>
+      <div class="row" style="flex-wrap: wrap; gap: 6px;" id="fbDrives"></div>
+      <div class="row">
+        <button class="secondary" onclick="browseUp()">↑ 상위</button>
+        <input type="text" id="fbPathInput" placeholder="폴더 경로 입력 (예: E:\사진_동영상)" onkeydown="if(event.key==='Enter') browseFolder(this.value.trim())" />
+        <button class="secondary" onclick="browseFolder(document.getElementById('fbPathInput').value.trim())">이동</button>
+      </div>
+      <div style="flex:1; display:grid; grid-template-columns: 280px 1fr; gap:10px; overflow:hidden;">
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:8px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;" id="fbDirList"></div>
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:8px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+          <div id="fbJpgTitle" style="font-size:12px; color:#94a3b8; border-bottom:1px solid #334155; padding-bottom:4px;">이 폴더의 JPG</div>
+          <div id="fbJpgGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap:8px;"></div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="secondary" onclick="closeFolderBrowser()">취소</button>
+        <button onclick="confirmFolderBrowser()">이 폴더 선택</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="estimateModal" onclick="if(event.target===this) closeEstimateModal()">
     <div class="modal-box" style="width: 640px; max-width: 92vw; padding: 18px; gap: 12px;">
       <div class="modal-header" style="font-size: 15px; font-weight: 700; color: #fbbf24;">
@@ -392,19 +418,90 @@
       }
     }
 
+    let fbCurrentPath = "";
+    let fbParentPath = "";
+
+    function closeFolderBrowser() {
+      document.getElementById("folderBrowserModal").classList.remove("open");
+    }
+
     async function pickFolder() {
-      setStatus("폴더 선택 창을 여는 중...");
       const current = document.getElementById("folderInput").value.trim();
-      const res = await fetch(`/api/pick-folder?current=${encodeURIComponent(current)}`);
+      document.getElementById("folderBrowserModal").classList.add("open");
+      await browseFolder(current);
+    }
+
+    async function browseUp() {
+      if (fbParentPath) {
+        await browseFolder(fbParentPath);
+      } else {
+        await browseFolder("");
+      }
+    }
+
+    async function browseFolder(targetPath) {
+      const res = await fetch(`/api/browse?path=${encodeURIComponent(targetPath || "")}`);
       if (!res.ok) return;
       const data = await res.json();
-      if (data.folder) {
-        document.getElementById("folderInput").value = data.folder;
-        localStorage.setItem("mapmypic_last_folder", data.folder);
-        await loadPhotos();
+      fbCurrentPath = data.current || "";
+      fbParentPath = data.parent || "";
+      document.getElementById("fbPathInput").value = fbCurrentPath;
+
+      const drivesEl = document.getElementById("fbDrives");
+      drivesEl.innerHTML = "";
+      (data.drives || []).forEach(d => {
+        const b = document.createElement("button");
+        b.className = "history-chip";
+        b.textContent = `💾 ${d}`;
+        b.onclick = () => browseFolder(d);
+        drivesEl.appendChild(b);
+      });
+
+      const dirList = document.getElementById("fbDirList");
+      dirList.innerHTML = "";
+      if (!(data.dirs || []).length) {
+        dirList.innerHTML = `<span style="font-size:12px; color:#64748b; padding:6px;">하위 폴더 없음</span>`;
       } else {
-        setStatus("폴더 선택이 취소되었습니다.");
+        data.dirs.forEach(d => {
+          const item = document.createElement("div");
+          item.className = "photo-item";
+          item.style.cssText = "padding:6px 8px; cursor:pointer; font-size:12px; gap:6px;";
+          item.innerHTML = `<span>📁</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.name}</span>`;
+          item.onclick = () => browseFolder(d.path);
+          dirList.appendChild(item);
+        });
       }
+
+      const jpgTitle = document.getElementById("fbJpgTitle");
+      const jpgGrid = document.getElementById("fbJpgGrid");
+      const total = data.total_jpegs || 0;
+      const shown = (data.jpegs || []).length;
+      jpgTitle.textContent = total > shown ? `이 폴더의 JPG (${total}장 중 ${shown}장 미리보기)` : `이 폴더의 JPG (${total}장)`;
+      jpgGrid.innerHTML = "";
+      if (!shown) {
+        jpgGrid.innerHTML = `<span style="font-size:12px; color:#64748b;">JPG 파일이 없습니다.</span>`;
+      } else {
+        data.jpegs.forEach(f => {
+          const card = document.createElement("div");
+          card.style.cssText = "background:#1e293b; border:1px solid #334155; border-radius:6px; padding:4px; text-align:center; font-size:11px;";
+          card.innerHTML = `
+            <img src="/api/thumb?path=${encodeURIComponent(f.path)}&size=140" loading="lazy" decoding="async" style="width:100%; height:72px; object-fit:cover; border-radius:4px; background:#0f172a;" />
+            <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:4px;" title="${f.name}">${f.name}</div>
+          `;
+          jpgGrid.appendChild(card);
+        });
+      }
+    }
+
+    async function confirmFolderBrowser() {
+      if (!fbCurrentPath) {
+        setStatus("선택할 폴더로 이동하세요.");
+        return;
+      }
+      document.getElementById("folderInput").value = fbCurrentPath;
+      localStorage.setItem("mapmypic_last_folder", fbCurrentPath);
+      closeFolderBrowser();
+      await loadPhotos();
     }
 
     async function loadPhotos() {

@@ -260,6 +260,79 @@ namespace MapMyPic
                         SendJson(resp, new { app = "MapMyPic" }, 200);
                         return;
                     }
+                    if (route == "/api/browse")
+                    {
+                        string target = GetQueryParam(req, "path", "");
+                        List<string> drives = DriveInfo.GetDrives()
+                            .Where(d => d.IsReady)
+                            .Select(d => d.RootDirectory.FullName)
+                            .ToList();
+
+                        if (string.IsNullOrEmpty(target) || !Directory.Exists(target))
+                        {
+                            SendJson(resp, new
+                            {
+                                current = "",
+                                parent = "",
+                                drives = drives,
+                                dirs = new List<object>(),
+                                jpegs = new List<object>(),
+                                total_jpegs = 0
+                            }, 200);
+                            return;
+                        }
+
+                        string trimmed = target.TrimEnd('\\', '/');
+                        if (trimmed.Length == 2 && trimmed[1] == ':') trimmed += "\\";
+                        string parent = "";
+                        try
+                        {
+                            DirectoryInfo di = Directory.GetParent(trimmed);
+                            if (di != null) parent = di.FullName;
+                        }
+                        catch { }
+
+                        List<object> dirs = new List<object>();
+                        try
+                        {
+                            foreach (string d in Directory.EnumerateDirectories(trimmed).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                            {
+                                string name = Path.GetFileName(d);
+                                if (string.IsNullOrEmpty(name) || name.StartsWith(".")) continue;
+                                dirs.Add(new { name = name, path = d });
+                            }
+                        }
+                        catch { }
+
+                        List<string> allJpgs = new List<string>();
+                        try
+                        {
+                            allJpgs = Directory.EnumerateFiles(trimmed)
+                                .Where(f =>
+                                {
+                                    string ext = Path.GetExtension(f);
+                                    return ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+                                })
+                                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                                .ToList();
+                        }
+                        catch { }
+
+                        List<object> jpegs = allJpgs.Take(60)
+                            .Select(f => (object)new { name = Path.GetFileName(f), path = f })
+                            .ToList();
+
+                        SendJson(resp, new
+                        {
+                            current = trimmed,
+                            parent = parent,
+                            drives = drives,
+                            dirs = dirs,
+                            jpegs = jpegs,
+                            total_jpegs = allJpgs.Count
+                        }, 200);
+                        return;
+                    }
                     if (route == "/api/pick-folder")
                     {
                         string current = GetQueryParam(req, "current", "");
