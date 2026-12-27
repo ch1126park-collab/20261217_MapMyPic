@@ -1015,6 +1015,15 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        let closed = false;
+        if (isModalOpen()) { closeModal(); closed = true; }
+        ["helpModal", "folderBrowserModal", "estimateModal"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && el.classList.contains("open")) { el.classList.remove("open"); closed = true; }
+        });
+        if (closed) return;
+      }
       if (isModalOpen()) {
         const filtered = getFilteredPhotos();
         if (e.key === "Escape") {

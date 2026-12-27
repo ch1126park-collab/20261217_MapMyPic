@@ -34,3 +34,9 @@
   - 상단 헤더 `[? 도움말]` 버튼 및 단축키 안내 모달 추가
 - `.github/workflows/test.yml`: `main` 푸시 및 PR 시 `pytest -v` 자동 실행 CI 워크플로우 추가
 - `build_exe.ps1`: 빌드 시 `C:\DATA\Development\20260421_ChansPhotoFrame_byAI\Tools\MapMyPic\MapMyPic.exe`로 자동 배포
+
+## 2026-12-27 (v1.1.0)
+- `dotnet_app/ExifService.cs`: GDI+ UTF-16LE `GPSProcessingMethod` 널 바이트 제거로 `GPS (MapMyPic)` 인식 버그 수정, 수동 적용 정확도(`MapMyPic:high|medium|low`) 저장/파싱 추가, `ReadPhotoItem()` 1회 오픈 통합 + `Parallel.For` 병렬 스캔.
+- `dotnet_app/Program.cs`: `/api/geotag`·`/api/clear-gps` 오류 로깅 및 `failed` 건수 응답, `CleanOldLogs(14)`, `/api/browse` 상위 경로 폴백, `/api/thumb` EXIF 내장 썸네일(`0x501B`) 즉시 반환 + 300건 메모리 캐시/무효화, `AppVersion = "1.1.0"` 및 어셈블리 버전 설정.
+- `app/static/index.html`: 배지 오른쪽 한국어 주소 표시(`localStorage` 캐시 영속화, `isConnected` 순서 버그 수정), 정확도 선택(`높음/중간/낮음`) 및 정확도 필터(`중간 이하`/`낮음만`) + 필터 건수/초기화 버튼, 50장 단위 분할 렌더링, 폴더 브라우저 브레드크럼·최근 폴더(초기화 포함)·상위 버튼 폴백, 도움말 모달 안내 보강 및 주소 캐시 초기화 버튼, 헤더/타이틀 `v1.1.0` 배지, `Esc` 모달 일괄 닫기.
+- `.github/workflows/`: `release.yml`을 `build_dotnet.ps1` 빌드로 전환, `test.yml`에 `.NET` 빌드 검증 추가, `v1.1.0` 태그 푸시.
