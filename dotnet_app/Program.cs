@@ -139,6 +139,17 @@ namespace MapMyPic
         private static readonly object ThumbCacheLock = new object();
         private const int ThumbCacheMax = 300;
 
+        private static void InvalidateThumbCache(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return;
+            string prefix = filePath + "|";
+            lock (ThumbCacheLock)
+            {
+                List<string> toRemove = ThumbCache.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (string k in toRemove) ThumbCache.Remove(k);
+            }
+        }
+
         private static byte[] LoadEmbeddedResource(string resourceName)
         {
             Assembly asm = Assembly.GetExecutingAssembly();
@@ -527,6 +538,7 @@ namespace MapMyPic
                             try
                             {
                                 ExifService.WriteGpsInfo(src, lat, lon, outPath, source, confidence);
+                                InvalidateThumbCache(outPath);
                                 updated.Add(outPath);
                             }
                             catch (Exception ex)
@@ -558,6 +570,7 @@ namespace MapMyPic
                             try
                             {
                                 ExifService.ClearGpsInfo(src, outPath);
+                                InvalidateThumbCache(outPath);
                                 cleared.Add(outPath);
                             }
                             catch (Exception ex)

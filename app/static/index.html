@@ -194,6 +194,7 @@
         <button class="secondary" onclick="closeFolderBrowser()">✕ 닫기</button>
       </div>
       <div class="row" style="flex-wrap: wrap; gap: 6px;" id="fbDrives"></div>
+      <div class="row" style="flex-wrap: wrap; gap: 6px; font-size: 11px;" id="fbRecentFolders"></div>
       <div class="row" style="flex-wrap: wrap; gap: 4px; font-size: 11px; color: #94a3b8;" id="fbBreadcrumb"></div>
       <div class="row">
         <button class="secondary" onclick="browseUp()">↑ 상위</button>
@@ -463,6 +464,28 @@
       fbCurrentPath = data.current || "";
       fbParentPath = data.parent || "";
       document.getElementById("fbPathInput").value = fbCurrentPath;
+
+      const RECENT_FOLDERS_KEY = "mapmypic_recent_folders";
+      const rfEl = document.getElementById("fbRecentFolders");
+      if (rfEl) {
+        let recent = [];
+        try { recent = JSON.parse(localStorage.getItem(RECENT_FOLDERS_KEY) || "[]"); } catch (e) {}
+        if (fbCurrentPath) {
+          recent = [fbCurrentPath, ...recent.filter(x => x !== fbCurrentPath)].slice(0, 5);
+          try { localStorage.setItem(RECENT_FOLDERS_KEY, JSON.stringify(recent)); } catch (e) {}
+        }
+        rfEl.innerHTML = recent.length ? `<span style="color:#64748b;">최근:</span>` : "";
+        recent.forEach(p => {
+          const btn = document.createElement("button");
+          btn.className = "history-chip";
+          btn.style.cssText = "padding:2px 6px; font-size:11px;";
+          const parts = p.replace(/\\+$/, "").split("\\");
+          btn.textContent = parts[parts.length - 1] || p;
+          btn.title = p;
+          btn.onclick = () => browseFolder(p);
+          rfEl.appendChild(btn);
+        });
+      }
 
       const bcEl = document.getElementById("fbBreadcrumb");
       if (bcEl) {
