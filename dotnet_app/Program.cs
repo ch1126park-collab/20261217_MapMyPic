@@ -291,6 +291,15 @@ namespace MapMyPic
                             if (di != null) parent = di.FullName;
                         }
                         catch { }
+                        if (string.IsNullOrEmpty(parent) && trimmed.Length > 3)
+                        {
+                            int lastSep = trimmed.LastIndexOfAny(new char[] { '\\', '/' });
+                            if (lastSep > 0)
+                            {
+                                parent = trimmed.Substring(0, lastSep);
+                                if (parent.Length == 2 && parent[1] == ':') parent += "\\";
+                            }
+                        }
 
                         List<object> dirs = new List<object>();
                         try

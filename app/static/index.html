@@ -432,11 +432,16 @@
     }
 
     async function browseUp() {
-      if (fbParentPath) {
-        await browseFolder(fbParentPath);
-      } else {
-        await browseFolder("");
+      let target = fbParentPath;
+      if (!target) {
+        const cur = (fbCurrentPath || document.getElementById("fbPathInput").value || "").trim().replace(/[\\/]+$/, "");
+        const idx = Math.max(cur.lastIndexOf("\\"), cur.lastIndexOf("/"));
+        if (idx > 0) {
+          target = cur.slice(0, idx);
+          if (/^[A-Za-z]:$/.test(target)) target += "\\";
+        }
       }
+      await browseFolder(target || "");
     }
 
     async function browseFolder(targetPath) {
