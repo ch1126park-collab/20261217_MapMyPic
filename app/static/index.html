@@ -721,11 +721,11 @@
             </div>
           </div>
         `;
+        list.appendChild(div);
         if (p.has_gps && p.gps) {
           const addrEl = div.querySelector(".photo-addr");
           if (addrEl) enqueuePhotoAddress(p.gps.lat, p.gps.lon, addrEl);
         }
-        list.appendChild(div);
       });
     }
 
