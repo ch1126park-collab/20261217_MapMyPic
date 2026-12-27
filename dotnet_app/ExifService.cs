@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace MapMyPic
 {
@@ -230,27 +231,84 @@ namespace MapMyPic
             File.Move(tempPath, outputPath);
         }
 
+        public static PhotoItem ReadPhotoItem(string imagePath)
+        {
+            GpsInfo gps = null;
+            string takenAt = null;
+            try
+            {
+                using (FileStream fs = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (Image img = Image.FromStream(fs, false, false))
+                {
+                    int[] ids = img.PropertyIdList;
+                    if (ids.Contains(TagGpsLat) && ids.Contains(TagGpsLon) &&
+                        ids.Contains(TagGpsLatRef) && ids.Contains(TagGpsLonRef))
+                    {
+                        string latRef = Encoding.ASCII.GetString(img.GetPropertyItem(TagGpsLatRef).Value).Trim('\0');
+                        string lonRef = Encoding.ASCII.GetString(img.GetPropertyItem(TagGpsLonRef).Value).Trim('\0');
+                        double lat = DmsBytesToDecimal(img.GetPropertyItem(TagGpsLat).Value, latRef);
+                        double lon = DmsBytesToDecimal(img.GetPropertyItem(TagGpsLon).Value, lonRef);
+
+                        string source = "original";
+                        string confidence = null;
+                        if (ids.Contains(TagGpsProcessingMethod))
+                        {
+                            byte[] rawMethod = img.GetPropertyItem(TagGpsProcessingMethod).Value;
+                            string method = Encoding.ASCII.GetString(rawMethod).Replace("\0", "").Trim();
+                            if (method.Contains("MapMyPic-Est:"))
+                            {
+                                source = "estimated";
+                                string conf = method.Substring(method.IndexOf("MapMyPic-Est:", StringComparison.Ordinal) + 13).Trim(' ', '\r', '\n').ToLowerInvariant();
+                                confidence = (conf == "high" || conf == "medium" || conf == "low") ? conf : "medium";
+                            }
+                            else if (method.Contains("MapMyPic:"))
+                            {
+                                source = "mapmypic";
+                                string conf = method.Substring(method.IndexOf("MapMyPic:", StringComparison.Ordinal) + 9).Trim(' ', '\r', '\n').ToLowerInvariant();
+                                confidence = (conf == "high" || conf == "medium" || conf == "low") ? conf : null;
+                            }
+                            else if (method.Contains("MapMyPic"))
+                            {
+                                source = "mapmypic";
+                            }
+                        }
+
+                        gps = new GpsInfo { lat = lat, lon = lon, source = source, confidence = confidence };
+                    }
+
+                    if (ids.Contains(TagDateTimeOriginal))
+                    {
+                        string raw = Encoding.ASCII.GetString(img.GetPropertyItem(TagDateTimeOriginal).Value).Trim('\0', ' ');
+                        if (!string.IsNullOrEmpty(raw)) takenAt = raw;
+                    }
+                }
+            }
+            catch { }
+
+            return new PhotoItem
+            {
+                name = Path.GetFileName(imagePath),
+                path = imagePath,
+                has_gps = gps != null,
+                gps = gps,
+                taken_at = takenAt
+            };
+        }
+
         public static List<PhotoItem> ScanFolder(string folderPath, bool recursive)
         {
             SearchOption opt = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            IEnumerable<string> files = Directory.EnumerateFiles(folderPath, "*.*", opt)
+            string[] files = Directory.EnumerateFiles(folderPath, "*.*", opt)
                 .Where(f => SupportedExtensions.Contains(Path.GetExtension(f)))
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
-            List<PhotoItem> list = new List<PhotoItem>();
-            foreach (string file in files)
+            PhotoItem[] items = new PhotoItem[files.Length];
+            Parallel.For(0, files.Length, i =>
             {
-                GpsInfo gps = ReadGpsInfo(file);
-                list.Add(new PhotoItem
-                {
-                    name = Path.GetFileName(file),
-                    path = file,
-                    has_gps = gps != null,
-                    gps = gps,
-                    taken_at = ReadTakenAt(file)
-                });
-            }
-            return list;
+                items[i] = ReadPhotoItem(files[i]);
+            });
+            return new List<PhotoItem>(items);
         }
     }
 }

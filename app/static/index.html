@@ -675,59 +675,89 @@
       processPhotoAddrQueue();
     }
 
-    function renderPhotos() {
-      const list = document.getElementById("photoList");
-      list.innerHTML = "";
-      lastCheckedIdx = null;
-      const filtered = getFilteredPhotos();
-      filtered.forEach((p, idx) => {
-        const div = document.createElement("div");
-        div.className = "photo-item";
-        div.draggable = true;
-        div.ondragstart = (e) => handlePhotoDragStart(e, p);
-        let tagClass = "tag-no";
-        let tagText = "GPS 없음";
-        if (p.has_gps && p.gps) {
-          if (p.gps.source === "estimated") {
-            const conf = p.gps.confidence || "medium";
+    const RENDER_BATCH = 50;
+    let currentFilteredPhotos = [];
+    let renderedCount = 0;
+
+    function createPhotoCard(p, idx) {
+      const div = document.createElement("div");
+      div.className = "photo-item";
+      div.draggable = true;
+      div.ondragstart = (e) => handlePhotoDragStart(e, p);
+      let tagClass = "tag-no";
+      let tagText = "GPS 없음";
+      if (p.has_gps && p.gps) {
+        if (p.gps.source === "estimated") {
+          const conf = p.gps.confidence || "medium";
+          const confLabel = conf === "high" ? "높음" : (conf === "low" ? "낮음" : "중간");
+          tagClass = `tag-est-${conf}`;
+          tagText = `GPS (추정-${confLabel})`;
+        } else if (p.gps.source === "mapmypic") {
+          const conf = p.gps.confidence;
+          if (conf === "high" || conf === "medium" || conf === "low") {
             const confLabel = conf === "high" ? "높음" : (conf === "low" ? "낮음" : "중간");
-            tagClass = `tag-est-${conf}`;
-            tagText = `GPS (추정-${confLabel})`;
-          } else if (p.gps.source === "mapmypic") {
-            const conf = p.gps.confidence;
-            if (conf === "high" || conf === "medium" || conf === "low") {
-              const confLabel = conf === "high" ? "높음" : (conf === "low" ? "낮음" : "중간");
-              tagClass = conf === "high" ? "tag-mmp" : `tag-est-${conf}`;
-              tagText = `GPS (MapMyPic-${confLabel})`;
-            } else {
-              tagClass = "tag-mmp";
-              tagText = "GPS (MapMyPic)";
-            }
+            tagClass = conf === "high" ? "tag-mmp" : `tag-est-${conf}`;
+            tagText = `GPS (MapMyPic-${confLabel})`;
           } else {
-            tagClass = "tag-ok";
-            tagText = "GPS (원본)";
+            tagClass = "tag-mmp";
+            tagText = "GPS (MapMyPic)";
           }
+        } else {
+          tagClass = "tag-ok";
+          tagText = "GPS (원본)";
         }
-        div.innerHTML = `
-          <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
-          <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})" />
-          <div class="photo-meta">
-            <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})">${p.name}</span>
-            <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
-            ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
-            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-              <span class="tag ${tagClass}">${tagText}</span>
-              ${p.has_gps && p.gps ? `<span class="photo-addr" style="font-size:11px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px;"></span>` : ""}
-            </div>
+      }
+      div.innerHTML = `
+        <input type="checkbox" class="photo-check" value="${p.path}" ${!p.has_gps ? "checked" : ""} onclick="handleCheckClick(event, ${idx})" />
+        <img class="photo-thumb" src="/api/thumb?path=${encodeURIComponent(p.path)}&size=200" loading="lazy" decoding="async" alt="${p.name}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})" />
+        <div class="photo-meta">
+          <span class="photo-name" title="${p.path}" onclick="selectPhoto(${idx})" ondblclick="openModal(${idx})">${p.name}</span>
+          <span class="photo-path" title="${p.path}">📁 ${formatFolderLabel(p.path)}</span>
+          ${p.taken_at ? `<span class="photo-date">${p.taken_at}</span>` : ""}
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+            <span class="tag ${tagClass}">${tagText}</span>
+            ${p.has_gps && p.gps ? `<span class="photo-addr" style="font-size:11px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px;"></span>` : ""}
           </div>
-        `;
+        </div>
+      `;
+      return div;
+    }
+
+    function appendNextPhotoBatch() {
+      const list = document.getElementById("photoList");
+      if (renderedCount >= currentFilteredPhotos.length) return;
+      const end = Math.min(renderedCount + RENDER_BATCH, currentFilteredPhotos.length);
+      for (let idx = renderedCount; idx < end; idx++) {
+        const p = currentFilteredPhotos[idx];
+        const div = createPhotoCard(p, idx);
         list.appendChild(div);
         if (p.has_gps && p.gps) {
           const addrEl = div.querySelector(".photo-addr");
           if (addrEl) enqueuePhotoAddress(p.gps.lat, p.gps.lon, addrEl);
         }
-      });
+      }
+      renderedCount = end;
     }
+
+    function renderPhotos() {
+      const list = document.getElementById("photoList");
+      list.innerHTML = "";
+      photoAddrQueue.length = 0;
+      lastCheckedIdx = null;
+      currentFilteredPhotos = getFilteredPhotos();
+      renderedCount = 0;
+      appendNextPhotoBatch();
+    }
+
+    (function initPhotoListScroll() {
+      const list = document.getElementById("photoList");
+      if (!list) return;
+      list.addEventListener("scroll", () => {
+        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 240) {
+          appendNextPhotoBatch();
+        }
+      });
+    })();
 
     function updateThumbSize(val) {
       document.documentElement.style.setProperty("--thumb-size", `${val}px`);
