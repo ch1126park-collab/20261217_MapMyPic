@@ -13,8 +13,8 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace MapMyPic
 {
@@ -137,7 +137,7 @@ namespace MapMyPic
     public static class Program
     {
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-        public const string AppVersion = "1.1.0";
+        public const string AppVersion = "1.1.1";
         private static readonly Dictionary<string, byte[]> ThumbCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         private static readonly Queue<string> ThumbCacheOrder = new Queue<string>();
         private static readonly object ThumbCacheLock = new object();

@@ -66,10 +66,10 @@
 </head>
 <body>
   <header>
-    <h1 style="display:flex; align-items:center; gap:8px;">📍 MapMyPic <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:2px 6px; border-radius:999px;">v1.1.0</span></h1>
+    <h1 style="display:flex; align-items:center; gap:8px;">📍 MapMyPic <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:2px 6px; border-radius:999px;">v1.1.1</span></h1>
     <div style="display:flex; align-items:center; gap:12px;">
       <span class="status-msg" id="statusMsg">폴더를 불러오고 지도에서 위치를 선택하세요.</span>
-      <button class="secondary" onclick="document.getElementById('helpModal').classList.add('open')">? 도움말</button>
+      <button class="secondary" onclick="const btn=document.getElementById('clearAddrCacheBtn'); if(btn) btn.textContent='주소 캐시 초기화 ('+photoAddrCache.size+'건)'; document.getElementById('helpModal').classList.add('open')">? 도움말</button>
     </div>
   </header>
   <div class="main">
@@ -188,7 +188,7 @@
         <li><strong>정확도 필터</strong>: 왼쪽 드롭다운으로 <code>중간 이하</code> / <code>낮음만</code> 사진만 추려 보정</li>
       </ul>
       <div class="row" style="justify-content: flex-end; border-top: 1px solid #334155; padding-top: 10px;">
-        <button class="secondary" onclick="photoAddrCache.clear(); try{localStorage.removeItem(ADDR_CACHE_KEY);}catch(e){} setStatus('주소 캐시가 초기화되었습니다.');">주소 캐시 초기화</button>
+        <button class="secondary" id="clearAddrCacheBtn" onclick="photoAddrCache.clear(); try{localStorage.removeItem(ADDR_CACHE_KEY);}catch(e){} this.textContent='주소 캐시 초기화 (0건)'; setStatus('주소 캐시가 초기화되었습니다.');">주소 캐시 초기화</button>
       </div>
     </div>
   </div>
