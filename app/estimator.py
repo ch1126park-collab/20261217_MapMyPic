@@ -16,12 +16,45 @@ def _parse_exif_dt(value: str | None) -> datetime | None:
         return None
 
 
+_IGNORED_FOLDER_NAMES = {
+    "output", "originals", "original", "backup", "backups", "raw",
+    "인화용", "보정본", "백업", "정리", "원본", "수정본",
+}
+
+
 def extract_place_from_folder(folder_name: str) -> str:
     """Strip leading date tokens and underscores from a folder name."""
+    if not folder_name or folder_name.startswith("."):
+        return ""
+    if folder_name.strip().lower() in _IGNORED_FOLDER_NAMES:
+        return ""
     cleaned = re.sub(r"^\d{4}[.\-_]?\d{2}(?:[.\-_]?\d{2})?[.\-_\s]*", "", folder_name).strip()
     cleaned = re.sub(r"[_\-]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
+
+
+def reverse_geocode_arcgis(lat: float, lon: float) -> str:
+    """Convert (lat, lon) to a human-readable address (country/city/street)."""
+    params = urllib.parse.urlencode({"location": f"{lon},{lat}", "f": "json", "langCode": "ko"})
+    url = f"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?{params}"
+    try:
+        with urllib.request.urlopen(url, timeout=4.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        addr = data.get("address") or {}
+        parts = [
+            addr.get("CountryCode") or addr.get("CntryName") or "",
+            addr.get("Region") or "",
+            addr.get("City") or addr.get("Subregion") or "",
+            addr.get("Address") or addr.get("Neighborhood") or "",
+        ]
+        # Prefer full LongLabel when available, falling back to assembled parts.
+        long_label = str(addr.get("LongLabel") or "").strip()
+        if long_label:
+            return long_label
+        return " ".join(p for p in parts if p).strip()
+    except Exception:
+        return ""
 
 
 def geocode_arcgis(query: str) -> tuple[float, float, str] | None:
@@ -64,7 +97,14 @@ def estimate_photos(
         items.sort(key=lambda x: x[0])
 
     folder_geo_cache: dict[str, tuple[float, float, str] | None] = {}
+    rev_geo_cache: dict[tuple[float, float], str] = {}
     results: list[dict] = []
+
+    def _addr(lat: float, lon: float) -> str:
+        key = (round(lat, 3), round(lon, 3))
+        if key not in rev_geo_cache:
+            rev_geo_cache[key] = reverse_geocode_arcgis(lat, lon)
+        return rev_geo_cache[key]
 
     for p in photos:
         if p["path"] not in target_set:
@@ -93,6 +133,7 @@ def estimate_photos(
                         "name": p["name"],
                         "lat": round(lat, 6),
                         "lon": round(lon, 6),
+                        "address": _addr(lat, lon),
                         "confidence": "high",
                         "reason": f"시간 보간 ({b[3]} ~ {a[3]})",
                     })
@@ -115,6 +156,7 @@ def estimate_photos(
                         "name": p["name"],
                         "lat": round(nearest[1], 6),
                         "lon": round(nearest[2], 6),
+                        "address": _addr(nearest[1], nearest[2]),
                         "confidence": "medium",
                         "reason": f"인접 시간({int(min_diff // 60)}분 차이): {nearest[3]}",
                     })
@@ -125,13 +167,16 @@ def estimate_photos(
                         "name": p["name"],
                         "lat": round(nearest[1], 6),
                         "lon": round(nearest[2], 6),
+                        "address": _addr(nearest[1], nearest[2]),
                         "confidence": "low",
                         "reason": f"유사 시간({int(min_diff // 60)}분 차이): {nearest[3]}",
                     })
                     continue
 
-        # 2. Folder name geocoding
+        # 2. Folder name geocoding (fall back to parent folder when current is ignored like .picasaoriginals/output)
         place = extract_place_from_folder(folder_path.name)
+        if not place and folder_path.parent != folder_path:
+            place = extract_place_from_folder(folder_path.parent.name)
         if place:
             if place not in folder_geo_cache:
                 folder_geo_cache[place] = geocode_fn(place)
@@ -142,8 +187,9 @@ def estimate_photos(
                     "name": p["name"],
                     "lat": round(geo[0], 6),
                     "lon": round(geo[1], 6),
+                    "address": _addr(geo[0], geo[1]) or geo[2],
                     "confidence": "medium",
-                    "reason": f"폴더명 추정: {place} → {geo[2]}",
+                    "reason": f"폴더명 추정: {place}",
                 })
                 continue
 

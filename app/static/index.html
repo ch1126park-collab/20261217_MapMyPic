@@ -876,6 +876,7 @@
           <input type="checkbox" class="est-check" data-idx="${idx}" ${e.confidence !== "low" ? "checked" : ""} />
           <div class="photo-meta">
             <span class="photo-name">${e.name}</span>
+            ${e.address ? `<span class="photo-path" style="color:#e2e8f0;">📍 ${e.address}</span>` : ""}
             <span class="photo-path">${e.reason} · ${e.lat}, ${e.lon}</span>
           </div>
           <span class="tag tag-est-${e.confidence}">${confLabel}</span>

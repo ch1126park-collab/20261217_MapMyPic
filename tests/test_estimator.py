@@ -16,6 +16,8 @@ def test_extract_place_from_folder_strips_dates():
     assert extract_place_from_folder("2025.11_제주도_가족여행") == "제주도 가족여행"
     assert extract_place_from_folder("2018-12-09_재현돌잔치") == "재현돌잔치"
     assert extract_place_from_folder("2026.11") == ""
+    assert extract_place_from_folder(".picasaoriginals") == ""
+    assert extract_place_from_folder("output") == ""
 
 
 def test_write_and_read_estimated_gps_with_confidence(tmp_path: Path):
