@@ -212,8 +212,23 @@ namespace MapMyPic
 
         private static string GetQueryParam(HttpListenerRequest req, string key, string fallback)
         {
-            string val = req.QueryString[key];
-            return val != null ? val : fallback;
+            string rawQuery = req.RawUrl;
+            int qIdx = rawQuery.IndexOf('?');
+            if (qIdx < 0) return fallback;
+            string[] pairs = rawQuery.Substring(qIdx + 1).Split('&');
+            foreach (string pair in pairs)
+            {
+                if (string.IsNullOrEmpty(pair)) continue;
+                int eqIdx = pair.IndexOf('=');
+                string k = eqIdx >= 0 ? pair.Substring(0, eqIdx) : pair;
+                string v = eqIdx >= 0 ? pair.Substring(eqIdx + 1) : "";
+                string decodedKey = Uri.UnescapeDataString(k.Replace('+', ' '));
+                if (string.Equals(decodedKey, key, StringComparison.Ordinal))
+                {
+                    return Uri.UnescapeDataString(v.Replace('+', ' '));
+                }
+            }
+            return fallback;
         }
 
         private static void HandleRequest(HttpListenerContext ctx)
