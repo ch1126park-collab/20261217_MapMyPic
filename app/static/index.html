@@ -379,6 +379,7 @@
       const data = await res.json();
       if (data.folder) {
         document.getElementById("folderInput").value = data.folder;
+        localStorage.setItem("mapmypic_last_folder", data.folder);
         await loadPhotos();
       } else {
         setStatus("폴더 선택이 취소되었습니다.");
@@ -920,6 +921,15 @@
       setStatus(`추정 GPS 적용 완료! ${done} / ${items.length}장 저장됨`);
       await loadPhotos();
     }
+
+    (function initDefaultFolder() {
+      const savedFolder = localStorage.getItem("mapmypic_last_folder") || "E:\\사진_동영상\\디카사진\\2019\\20190929_에버랜드";
+      const input = document.getElementById("folderInput");
+      if (input && !input.value.trim() && savedFolder) {
+        input.value = savedFolder;
+        loadPhotos();
+      }
+    })();
 
   </script>
 </body>

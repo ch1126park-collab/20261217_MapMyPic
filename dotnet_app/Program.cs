@@ -68,13 +68,25 @@ namespace MapMyPic
                             dlg.SetFileName(Path.GetFileName(initialDir.TrimEnd('\\', '/')));
                         }
                     }
-                    if (dlg.Show(IntPtr.Zero) == 0)
+                    using (System.Windows.Forms.Form owner = new System.Windows.Forms.Form())
                     {
-                        IShellItem item;
-                        dlg.GetResult(out item);
-                        string path;
-                        item.GetDisplayName(0x80058000, out path);
-                        result = path ?? "";
+                        owner.TopMost = true;
+                        owner.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+                        owner.Width = 0;
+                        owner.Height = 0;
+                        owner.ShowInTaskbar = false;
+                        owner.Opacity = 0;
+                        owner.Show();
+                        owner.Activate();
+                        if (dlg.Show(owner.Handle) == 0)
+                        {
+                            IShellItem item;
+                            dlg.GetResult(out item);
+                            string path;
+                            item.GetDisplayName(0x80058000, out path);
+                            result = path ?? "";
+                        }
+                        owner.Close();
                     }
                 }
                 catch { }
