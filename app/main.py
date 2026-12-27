@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageOps
 
+from app.estimator import estimate_photos
 from app.exif_service import clear_gps_info, scan_folder, write_gps_info
 
 
@@ -208,6 +209,19 @@ class MapMyPicHandler(BaseHTTPRequestHandler):
             self._send_json({"detail": "잘못된 JSON 요청입니다."}, status=400)
             return
 
+        if route == "/api/estimate":
+            folder = str(req.get("folder") or "")
+            recursive = bool(req.get("recursive", False))
+            target_files = req.get("files") or None
+            folder_path = Path(folder)
+            if not folder or not folder_path.exists() or not folder_path.is_dir():
+                self._send_json({"detail": "유효한 폴더 경로가 아닙니다."}, status=400)
+                return
+            photos = scan_folder(folder_path, recursive=recursive)
+            estimates = estimate_photos(photos, target_paths=target_files)
+            self._send_json({"estimates": estimates, "count": len(estimates)})
+            return
+
         if route == "/api/geotag":
             files = req.get("files") or []
             if not files:
@@ -216,6 +230,8 @@ class MapMyPicHandler(BaseHTTPRequestHandler):
             lat = float(req.get("lat", 0.0))
             lon = float(req.get("lon", 0.0))
             overwrite = bool(req.get("overwrite", False))
+            source = str(req.get("source") or "mapmypic")
+            confidence = req.get("confidence")
             updated = []
             for file_str in files:
                 src = Path(file_str)
@@ -223,7 +239,14 @@ class MapMyPicHandler(BaseHTTPRequestHandler):
                     continue
                 out = src if overwrite else src.parent / "output" / src.name
                 try:
-                    write_gps_info(src, lat=lat, lon=lon, output_path=out)
+                    write_gps_info(
+                        src,
+                        lat=lat,
+                        lon=lon,
+                        output_path=out,
+                        source=source,
+                        confidence=str(confidence) if confidence else None,
+                    )
                     updated.append(str(out))
                 except Exception:
                     continue

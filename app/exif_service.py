@@ -46,11 +46,23 @@ def read_gps_info(image_path: Path) -> dict | None:
     lat = _dms_to_decimal(gps[piexif.GPSIFD.GPSLatitude], gps[piexif.GPSIFD.GPSLatitudeRef])
     lon = _dms_to_decimal(gps[piexif.GPSIFD.GPSLongitude], gps[piexif.GPSIFD.GPSLongitudeRef])
     method = gps.get(piexif.GPSIFD.GPSProcessingMethod, b"")
-    source = "mapmypic" if b"MapMyPic" in (method if isinstance(method, bytes) else str(method).encode()) else "original"
+    method_str = method.decode("ascii", errors="ignore") if isinstance(method, bytes) else str(method)
+    if "MapMyPic-Est:" in method_str:
+        conf = method_str.split("MapMyPic-Est:", 1)[1].strip().lower()
+        confidence = conf if conf in ("high", "medium", "low") else "medium"
+        return {"lat": lat, "lon": lon, "source": "estimated", "confidence": confidence}
+    source = "mapmypic" if "MapMyPic" in method_str else "original"
     return {"lat": lat, "lon": lon, "source": source}
 
 
-def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) -> Path:
+def write_gps_info(
+    image_path: Path,
+    lat: float,
+    lon: float,
+    output_path: Path,
+    source: str = "mapmypic",
+    confidence: str | None = None,
+) -> Path:
     """Write GPS coordinates into a JPEG file's EXIF metadata."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if image_path.resolve() != output_path.resolve():
@@ -66,7 +78,12 @@ def write_gps_info(image_path: Path, lat: float, lon: float, output_path: Path) 
     exif_dict["GPS"][piexif.GPSIFD.GPSLatitude] = decimal_to_dms(lat)
     exif_dict["GPS"][piexif.GPSIFD.GPSLongitudeRef] = b"E" if lon >= 0 else b"W"
     exif_dict["GPS"][piexif.GPSIFD.GPSLongitude] = decimal_to_dms(lon)
-    exif_dict["GPS"][piexif.GPSIFD.GPSProcessingMethod] = b"ASCII\x00\x00\x00MapMyPic"
+    if source == "estimated":
+        conf = confidence if confidence in ("high", "medium", "low") else "medium"
+        tag_val = f"ASCII\x00\x00\x00MapMyPic-Est:{conf}".encode("ascii")
+    else:
+        tag_val = b"ASCII\x00\x00\x00MapMyPic"
+    exif_dict["GPS"][piexif.GPSIFD.GPSProcessingMethod] = tag_val
 
     exif_bytes = piexif.dump(exif_dict)
     with Image.open(output_path) as img:
