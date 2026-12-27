@@ -21,3 +21,7 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+      - name: Verify .NET EXE build
+        shell: pwsh
+        run: ./build_dotnet.ps1

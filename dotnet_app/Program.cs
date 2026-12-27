@@ -545,9 +545,28 @@ namespace MapMyPic
             Thread.Sleep(Timeout.Infinite);
         }
 
+        public static void CleanOldLogs(int maxDays)
+        {
+            try
+            {
+                string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+                if (!Directory.Exists(logDir)) return;
+                DateTime cutoff = DateTime.Now.AddDays(-maxDays);
+                foreach (string file in Directory.GetFiles(logDir, "MapMyPic_*.log"))
+                {
+                    if (File.GetLastWriteTime(file) < cutoff)
+                    {
+                        File.Delete(file);
+                    }
+                }
+            }
+            catch { }
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
+            CleanOldLogs(14);
             int existingPort = FindRunningInstance(8000, 10);
             if (existingPort != -1)
             {
