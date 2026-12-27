@@ -15,15 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install dependencies and build EXE
-        run: |
-          pip install -r requirements.txt
-          pip install pyinstaller
-          pyinstaller --noconfirm --onefile --name MapMyPic --icon "app/static/app.ico" --add-data "app/static;app/static" --exclude-module numpy --exclude-module setuptools --exclude-module wheel --exclude-module tkinter --exclude-module unittest launcher.py
+      - name: Build lightweight .NET EXE
+        shell: pwsh
+        run: ./build_dotnet.ps1
 
       - name: Upload Release Asset
         if: startsWith(github.ref, 'refs/tags/')

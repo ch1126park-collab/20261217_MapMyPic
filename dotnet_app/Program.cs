@@ -48,7 +48,7 @@ namespace MapMyPic
             void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
         }
 
-        private static void LogDebug(string msg)
+        public static void LogDebug(string msg)
         {
             try
             {
@@ -462,7 +462,10 @@ namespace MapMyPic
                                 ExifService.WriteGpsInfo(src, lat, lon, outPath, source, confidence);
                                 updated.Add(outPath);
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                FolderPicker.LogDebug("geotag error [" + src + "]: " + ex.Message);
+                            }
                         }
                         SendJson(resp, new { updated = updated, count = updated.Count }, 200);
                         return;
@@ -488,7 +491,10 @@ namespace MapMyPic
                                 ExifService.ClearGpsInfo(src, outPath);
                                 cleared.Add(outPath);
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                FolderPicker.LogDebug("clear-gps error [" + src + "]: " + ex.Message);
+                            }
                         }
                         SendJson(resp, new { cleared = cleared, count = cleared.Count }, 200);
                         return;
