@@ -1013,6 +1013,7 @@
       const overwrite = document.getElementById("overwriteCheck").checked;
       const chunkSize = 10;
       let done = 0;
+      let failed = 0;
 
       for (let i = 0; i < files.length; i += chunkSize) {
         const chunk = files.slice(i, i + chunkSize);
@@ -1028,11 +1029,13 @@
           return;
         }
         const data = await res.json();
-        done += data.count;
+        done += data.count || 0;
+        failed += data.failed || 0;
       }
 
       addHistory(`${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon);
-      setStatus(`완료! ${done} / ${files.length}장 저장됨 (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
+      const failText = failed > 0 ? `, ${failed}장 실패(로그 확인)` : "";
+      setStatus(`완료! ${done} / ${files.length}장 저장됨${failText} (${overwrite ? "원본 덮어쓰기" : "output/ 폴더"})`);
       await loadPhotos();
     }
 

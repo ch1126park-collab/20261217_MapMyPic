@@ -476,10 +476,11 @@ namespace MapMyPic
                         string confidence = dict.ContainsKey("confidence") && dict["confidence"] != null ? Convert.ToString(dict["confidence"]) : null;
 
                         List<string> updated = new List<string>();
+                        int failed = 0;
                         foreach (object item in arr)
                         {
                             string src = Convert.ToString(item);
-                            if (!File.Exists(src)) continue;
+                            if (!File.Exists(src)) { failed++; continue; }
                             string outPath = overwrite ? src : Path.Combine(Path.GetDirectoryName(src) ?? "", "output", Path.GetFileName(src));
                             try
                             {
@@ -488,10 +489,11 @@ namespace MapMyPic
                             }
                             catch (Exception ex)
                             {
+                                failed++;
                                 FolderPicker.LogDebug("geotag error [" + src + "]: " + ex.Message);
                             }
                         }
-                        SendJson(resp, new { updated = updated, count = updated.Count }, 200);
+                        SendJson(resp, new { updated = updated, count = updated.Count, failed = failed }, 200);
                         return;
                     }
 
@@ -505,10 +507,11 @@ namespace MapMyPic
                         }
                         bool overwrite = dict.ContainsKey("overwrite") && Convert.ToBoolean(dict["overwrite"]);
                         List<string> cleared = new List<string>();
+                        int failed = 0;
                         foreach (object item in arr)
                         {
                             string src = Convert.ToString(item);
-                            if (!File.Exists(src)) continue;
+                            if (!File.Exists(src)) { failed++; continue; }
                             string outPath = overwrite ? src : Path.Combine(Path.GetDirectoryName(src) ?? "", "output", Path.GetFileName(src));
                             try
                             {
@@ -517,10 +520,11 @@ namespace MapMyPic
                             }
                             catch (Exception ex)
                             {
+                                failed++;
                                 FolderPicker.LogDebug("clear-gps error [" + src + "]: " + ex.Message);
                             }
                         }
-                        SendJson(resp, new { cleared = cleared, count = cleared.Count }, 200);
+                        SendJson(resp, new { cleared = cleared, count = cleared.Count, failed = failed }, 200);
                         return;
                     }
 
