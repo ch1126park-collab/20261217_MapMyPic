@@ -594,9 +594,19 @@
       await loadPhotos();
     }
 
+    const LAST_FOLDER_KEY = "mapmypic_last_folder";
+    (function restoreLastFolder() {
+      try {
+        const saved = localStorage.getItem(LAST_FOLDER_KEY);
+        const input = document.getElementById("folderInput");
+        if (saved && input && !input.value.trim()) input.value = saved;
+      } catch (e) {}
+    })();
+
     async function loadPhotos() {
       const folder = document.getElementById("folderInput").value.trim();
       if (!folder) return;
+      try { localStorage.setItem(LAST_FOLDER_KEY, folder); } catch (e) {}
       const recursive = document.getElementById("recursiveCheck").checked;
       const btn = document.getElementById("loadBtn");
       if (btn) {
@@ -641,11 +651,12 @@
     const CONF_STORAGE_KEY = "mapmypic_apply_confidence";
     let selectedApplyConfidence = "high";
 
-    function setApplyConfidence(conf) {
+    function setApplyConfidence(conf, silent) {
       if (conf !== "high" && conf !== "medium" && conf !== "low") conf = "high";
       selectedApplyConfidence = conf;
       try { localStorage.setItem(CONF_STORAGE_KEY, conf); } catch (e) {}
       const colors = { high: "#0284c7", medium: "#d97706", low: "#dc2626" };
+      const labels = { high: "높음", medium: "중간", low: "낮음" };
       document.querySelectorAll(".conf-btn").forEach(btn => {
         const k = btn.getAttribute("data-conf");
         if (k === conf) {
@@ -656,13 +667,16 @@
           btn.style.color = "#cbd5e1";
         }
       });
+      if (!silent) {
+        setStatus(`GPS 적용 정확도: ${labels[conf]}으로 설정됨`);
+      }
     }
 
     (function restoreApplyConfidence() {
       try {
         const saved = localStorage.getItem(CONF_STORAGE_KEY);
         if (saved === "high" || saved === "medium" || saved === "low") {
-          setApplyConfidence(saved);
+          setApplyConfidence(saved, true);
         }
       } catch (e) {}
     })();
