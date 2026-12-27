@@ -279,6 +279,21 @@ namespace MapMyPic
                         SendJson(resp, new { app = "MapMyPic", version = AppVersion }, 200);
                         return;
                     }
+                    if (route == "/api/open-logs")
+                    {
+                        try
+                        {
+                            string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+                            if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+                            Process.Start(new ProcessStartInfo("explorer.exe", logDir) { UseShellExecute = true });
+                            SendJson(resp, new { ok = true, path = logDir }, 200);
+                        }
+                        catch (Exception ex)
+                        {
+                            SendJson(resp, new { ok = false, detail = ex.Message }, 500);
+                        }
+                        return;
+                    }
                     if (route == "/api/browse")
                     {
                         string target = GetQueryParam(req, "path", "");

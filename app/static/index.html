@@ -187,7 +187,8 @@
         <li><strong>정확도 선택</strong>: 하단 <code>높음 / 중간 / 낮음</code>을 선택해 EXIF에 함께 저장</li>
         <li><strong>정확도 필터</strong>: 왼쪽 드롭다운으로 <code>중간 이하</code> / <code>낮음만</code> 사진만 추려 보정</li>
       </ul>
-      <div class="row" style="justify-content: flex-end; border-top: 1px solid #334155; padding-top: 10px;">
+      <div class="row" style="justify-content: flex-end; gap: 8px; border-top: 1px solid #334155; padding-top: 10px;">
+        <button class="secondary" onclick="fetch('/api/open-logs').then(()=>setStatus('로그 폴더를 열었습니다.')).catch(()=>setStatus('로그 폴더를 열 수 없습니다.'));">로그 폴더 열기</button>
         <button class="secondary" id="clearAddrCacheBtn" onclick="photoAddrCache.clear(); try{localStorage.removeItem(ADDR_CACHE_KEY);}catch(e){} this.textContent='주소 캐시 초기화 (0건)'; setStatus('주소 캐시가 초기화되었습니다.');">주소 캐시 초기화</button>
       </div>
     </div>
