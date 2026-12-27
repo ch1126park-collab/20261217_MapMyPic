@@ -110,7 +110,10 @@
       <div class="history-bar" id="historyBar"></div>
       <div id="map"></div>
       <div class="footer">
-        <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
+        <div style="display:flex; flex-direction:column; gap:2px; min-width:0; max-width:46%;">
+          <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
+          <span id="coordAddress" style="font-size:11px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📍 주소 조회 중...</span>
+        </div>
         <label><input type="checkbox" id="overwriteCheck" checked /> 원본 덮어쓰기 (기본: 켜짐)</label>
         <div class="row">
           <button class="estimate-btn" onclick="estimateGps()">✨ 위치 자동 추정</button>
@@ -235,11 +238,29 @@
 
     renderHistory();
 
+    let addrTimer = null;
+
+    async function updateCoordAddress(lat, lon) {
+      const el = document.getElementById("coordAddress");
+      if (!el) return;
+      el.textContent = "📍 주소 조회 중...";
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&accept-language=ko`);
+        const data = await res.json();
+        el.textContent = data.display_name ? `📍 ${data.display_name}` : "📍 주소를 찾을 수 없습니다.";
+        el.title = data.display_name || "";
+      } catch (e) {
+        el.textContent = "📍 주소 조회 실패";
+      }
+    }
+
     function setCoords(lat, lon) {
       selectedLat = Number(lat.toFixed(6));
       selectedLon = Number(lon.toFixed(6));
       marker.setLatLng([selectedLat, selectedLon]);
       document.getElementById("coordDisplay").textContent = `${selectedLat}, ${selectedLon}`;
+      clearTimeout(addrTimer);
+      addrTimer = setTimeout(() => updateCoordAddress(selectedLat, selectedLon), 250);
     }
 
     function applyCoordInput() {
@@ -923,6 +944,7 @@
     }
 
     (function initDefaultFolder() {
+      updateCoordAddress(selectedLat, selectedLon);
       const savedFolder = localStorage.getItem("mapmypic_last_folder") || "E:\\사진_동영상\\디카사진\\2019\\20190929_에버랜드";
       const input = document.getElementById("folderInput");
       if (input && !input.value.trim() && savedFolder) {
