@@ -66,7 +66,7 @@
 </head>
 <body>
   <header>
-    <h1 style="display:flex; align-items:center; gap:8px;">📍 MapMyPic <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:2px 6px; border-radius:999px;">v1.1.2</span></h1>
+    <h1 style="display:flex; align-items:center; gap:8px;">📍 MapMyPic <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:2px 6px; border-radius:999px;">v1.1.3</span></h1>
     <div style="display:flex; align-items:center; gap:12px;">
       <span class="status-msg" id="statusMsg">폴더를 불러오고 지도에서 위치를 선택하세요.</span>
       <button class="secondary" onclick="const btn=document.getElementById('clearAddrCacheBtn'); if(btn) btn.textContent='주소 캐시 초기화 ('+photoAddrCache.size+'건)'; document.getElementById('helpModal').classList.add('open')">? 도움말</button>
@@ -145,6 +145,7 @@
         <span id="modalZoomLabel" style="color:#94a3b8; margin-left:auto;">100%</span>
         <button class="secondary" onclick="const list=getFilteredPhotos(); const p=list[currentPhotoIdx]; if(p&&p.has_gps&&p.gps){ const txt=`${p.gps.lat.toFixed(6)}, ${p.gps.lon.toFixed(6)}`; navigator.clipboard.writeText(txt).then(()=>setStatus(`좌표 복사됨: ${txt}`)).catch(()=>setStatus('좌표 복사 실패')); } else { setStatus('GPS 정보가 없는 사진입니다.'); }">📋 좌표 복사</button>
         <button class="secondary" onclick="const list=getFilteredPhotos(); const p=list[currentPhotoIdx]; if(p&&p.has_gps&&p.gps){ setSelectedLocation(p.gps.lat, p.gps.lon); map.setView([p.gps.lat, p.gps.lon], 16); closeModal(); } else { setStatus('GPS 정보가 없는 사진입니다.'); }">📍 지도에서 보기</button>
+        <button class="secondary" onclick="const list=getFilteredPhotos(); const p=list[currentPhotoIdx]; if(p&&p.has_gps&&p.gps){ window.open(`https://www.google.com/maps?q=${p.gps.lat},${p.gps.lon}`, '_blank'); } else { setStatus('GPS 정보가 없는 사진입니다.'); }">🗺️ Google 지도</button>
         <button class="secondary" onclick="const list=getFilteredPhotos(); const p=list[currentPhotoIdx]; if(p) fetch('/api/reveal-file?path='+encodeURIComponent(p.path));">📂 폴더 열기</button>
         <button class="secondary" onclick="closeModal()">✕ 닫기</button>
       </div>
