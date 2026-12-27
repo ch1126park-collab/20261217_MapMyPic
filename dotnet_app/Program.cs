@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace MapMyPic
+{
+    public static class FolderPicker
+    {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IShellItem ppv);
+
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        class FileOpenDialog { }
+
+        [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IFileDialog
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(); void SetFileTypeIndex(); void GetFileTypeIndex(); void Advise(); void Unadvise();
+            void SetOptions(uint fos); void GetOptions(out uint fos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(); void GetCurrentSelection();
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName();
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel(); void SetFileNameLabel();
+            void GetResult(out IShellItem ppsi);
+        }
+
+        [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItem
+        {
+            void BindToHandler(); void GetParent();
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+        }
+
+        public static string Pick(string initialDir)
+        {
+            string result = "";
+            Thread t = new Thread(() =>
+            {
+                try
+                {
+                    IFileDialog dlg = (IFileDialog)new FileOpenDialog();
+                    uint opts;
+                    dlg.GetOptions(out opts);
+                    dlg.SetOptions(opts | 0x20 | 0x40);
+                    dlg.SetTitle("사진 폴더 선택");
+                    if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir))
+                    {
+                        Guid iid = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+                        IShellItem folderItem;
+                        if (SHCreateItemFromParsingName(initialDir, IntPtr.Zero, ref iid, out folderItem) == 0)
+                        {
+                            dlg.SetFolder(folderItem);
+                            dlg.SetFileName(Path.GetFileName(initialDir.TrimEnd('\\', '/')));
+                        }
+                    }
+                    if (dlg.Show(IntPtr.Zero) == 0)
+                    {
+                        IShellItem item;
+                        dlg.GetResult(out item);
+                        string path;
+                        item.GetDisplayName(0x80058000, out path);
+                        result = path ?? "";
+                    }
+                }
+                catch { }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join();
+            return result;
+        }
+    }
+
+    public static class Program
+    {
+        private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+
+        private static byte[] LoadEmbeddedResource(string resourceName)
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream s = asm.GetManifestResourceStream(resourceName))
+            {
+                if (s == null) return null;
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    s.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+        }
+
+        private static int FindRunningInstance(int startPort, int count)
+        {
+            for (int port = startPort; port < startPort + count; port++)
+            {
+                try
+                {
+                    using (TcpClient client = new TcpClient())
+                    {
+                        IAsyncResult ar = client.BeginConnect("127.0.0.1", port, null, null);
+                        if (!ar.AsyncWaitHandle.WaitOne(50)) continue;
+                        client.EndConnect(ar);
+                    }
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/health");
+                    req.Timeout = 300;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string text = sr.ReadToEnd();
+                        if (text.Contains("MapMyPic")) return port;
+                    }
+                }
+                catch { }
+            }
+            return -1;
+        }
+
+        private static int FindFreePort(int startPort, int count)
+        {
+            for (int port = startPort; port < startPort + count; port++)
+            {
+                try
+                {
+                    TcpListener listener = new TcpListener(IPAddress.Loopback, port);
+                    listener.Start();
+                    listener.Stop();
+                    return port;
+                }
+                catch { }
+            }
+            return startPort;
+        }
+
+        private static void SendJson(HttpListenerResponse resp, object payload, int statusCode)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(Serializer.Serialize(payload));
+            resp.StatusCode = statusCode;
+            resp.ContentType = "application/json; charset=utf-8";
+            resp.ContentLength64 = data.Length;
+            resp.OutputStream.Write(data, 0, data.Length);
+            resp.Close();
+        }
+
+        private static void SendBytes(HttpListenerResponse resp, byte[] data, string contentType, int statusCode, string cacheControl)
+        {
+            resp.StatusCode = statusCode;
+            resp.ContentType = contentType;
+            if (!string.IsNullOrEmpty(cacheControl)) resp.AddHeader("Cache-Control", cacheControl);
+            resp.ContentLength64 = data.Length;
+            resp.OutputStream.Write(data, 0, data.Length);
+            resp.Close();
+        }
+
+        private static string GetQueryParam(HttpListenerRequest req, string key, string fallback)
+        {
+            string val = req.QueryString[key];
+            return val != null ? val : fallback;
+        }
+
+        private static void HandleRequest(HttpListenerContext ctx)
+        {
+            HttpListenerRequest req = ctx.Request;
+            HttpListenerResponse resp = ctx.Response;
+            try
+            {
+                string route = req.Url.AbsolutePath;
+                if (req.HttpMethod == "GET")
+                {
+                    if (route == "/")
+                    {
+                        byte[] html = LoadEmbeddedResource("index.html");
+                        if (html == null) html = Encoding.UTF8.GetBytes("<h1>MapMyPic</h1>");
+                        SendBytes(resp, html, "text/html; charset=utf-8", 200, null);
+                        return;
+                    }
+                    if (route == "/favicon.ico")
+                    {
+                        byte[] ico = LoadEmbeddedResource("app.ico");
+                        if (ico == null) { SendJson(resp, new { detail = "Not found" }, 404); return; }
+                        SendBytes(resp, ico, "image/x-icon", 200, null);
+                        return;
+                    }
+                    if (route == "/api/health")
+                    {
+                        SendJson(resp, new { app = "MapMyPic" }, 200);
+                        return;
+                    }
+                    if (route == "/api/pick-folder")
+                    {
+                        string current = GetQueryParam(req, "current", "");
+                        string picked = FolderPicker.Pick(current);
+                        SendJson(resp, new { folder = picked }, 200);
+                        return;
+                    }
+                    if (route == "/api/photos")
+                    {
+                        string folder = GetQueryParam(req, "folder", "");
+                        bool recursive = GetQueryParam(req, "recursive", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+                        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+                        {
+                            SendJson(resp, new { detail = "유효한 폴더 경로가 아닙니다." }, 400);
+                            return;
+                        }
+                        List<PhotoItem> photos = ExifService.ScanFolder(folder, recursive);
+                        SendJson(resp, new { folder = folder, photos = photos }, 200);
+                        return;
+                    }
+                    if (route == "/api/photo-file")
+                    {
+                        string path = GetQueryParam(req, "path", "");
+                        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                        {
+                            SendJson(resp, new { detail = "파일을 찾을 수 없습니다." }, 404);
+                            return;
+                        }
+                        byte[] data = File.ReadAllBytes(path);
+                        SendBytes(resp, data, "image/jpeg", 200, null);
+                        return;
+                    }
+                    if (route == "/api/thumb")
+                    {
+                        string path = GetQueryParam(req, "path", "");
+                        int size = 180;
+                        int.TryParse(GetQueryParam(req, "size", "180"), out size);
+                        if (size < 48) size = 48;
+                        if (size > 400) size = 400;
+                        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                        {
+                            SendJson(resp, new { detail = "파일을 찾을 수 없습니다." }, 404);
+                            return;
+                        }
+                        try
+                        {
+                            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            using (Image img = Image.FromStream(fs, false, false))
+                            {
+                                double ratio = Math.Min((double)size / img.Width, (double)size / img.Height);
+                                int w = Math.Max(1, (int)Math.Round(img.Width * ratio));
+                                int h = Math.Max(1, (int)Math.Round(img.Height * ratio));
+                                using (Bitmap thumb = new Bitmap(w, h))
+                                using (Graphics g = Graphics.FromImage(thumb))
+                                using (MemoryStream ms = new MemoryStream())
+                                {
+                                    g.DrawImage(img, 0, 0, w, h);
+                                    thumb.Save(ms, ImageFormat.Jpeg);
+                                    SendBytes(resp, ms.ToArray(), "image/jpeg", 200, "public, max-age=3600");
+                                    return;
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            SendJson(resp, new { detail = "썸네일을 생성할 수 없습니다." }, 404);
+                            return;
+                        }
+                    }
+                    SendJson(resp, new { detail = "Not found" }, 404);
+                    return;
+                }
+
+                if (req.HttpMethod == "POST")
+                {
+                    string body;
+                    using (StreamReader sr = new StreamReader(req.InputStream, Encoding.UTF8))
+                    {
+                        body = sr.ReadToEnd();
+                    }
+                    Dictionary<string, object> dict = string.IsNullOrEmpty(body)
+                        ? new Dictionary<string, object>()
+                        : Serializer.Deserialize<Dictionary<string, object>>(body);
+
+                    if (route == "/api/estimate")
+                    {
+                        string folder = dict.ContainsKey("folder") ? Convert.ToString(dict["folder"]) : "";
+                        bool recursive = dict.ContainsKey("recursive") && Convert.ToBoolean(dict["recursive"]);
+                        List<string> targetFiles = null;
+                        if (dict.ContainsKey("files") && dict["files"] is System.Collections.ArrayList)
+                        {
+                            targetFiles = ((System.Collections.ArrayList)dict["files"]).Cast<object>().Select(x => Convert.ToString(x)).ToList();
+                        }
+                        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+                        {
+                            SendJson(resp, new { detail = "유효한 폴더 경로가 아닙니다." }, 400);
+                            return;
+                        }
+                        List<PhotoItem> photos = ExifService.ScanFolder(folder, recursive);
+                        List<EstimateResult> estimates = Estimator.EstimatePhotos(photos, targetFiles);
+                        SendJson(resp, new { estimates = estimates, count = estimates.Count }, 200);
+                        return;
+                    }
+
+                    if (route == "/api/geotag")
+                    {
+                        System.Collections.ArrayList arr = dict.ContainsKey("files") ? dict["files"] as System.Collections.ArrayList : null;
+                        if (arr == null || arr.Count == 0)
+                        {
+                            SendJson(resp, new { detail = "선택된 파일이 없습니다." }, 400);
+                            return;
+                        }
+                        double lat = dict.ContainsKey("lat") ? Convert.ToDouble(dict["lat"]) : 0.0;
+                        double lon = dict.ContainsKey("lon") ? Convert.ToDouble(dict["lon"]) : 0.0;
+                        bool overwrite = dict.ContainsKey("overwrite") && Convert.ToBoolean(dict["overwrite"]);
+                        string source = dict.ContainsKey("source") && dict["source"] != null ? Convert.ToString(dict["source"]) : "mapmypic";
+                        string confidence = dict.ContainsKey("confidence") && dict["confidence"] != null ? Convert.ToString(dict["confidence"]) : null;
+
+                        List<string> updated = new List<string>();
+                        foreach (object item in arr)
+                        {
+                            string src = Convert.ToString(item);
+                            if (!File.Exists(src)) continue;
+                            string outPath = overwrite ? src : Path.Combine(Path.GetDirectoryName(src) ?? "", "output", Path.GetFileName(src));
+                            try
+                            {
+                                ExifService.WriteGpsInfo(src, lat, lon, outPath, source, confidence);
+                                updated.Add(outPath);
+                            }
+                            catch { }
+                        }
+                        SendJson(resp, new { updated = updated, count = updated.Count }, 200);
+                        return;
+                    }
+
+                    if (route == "/api/clear-gps")
+                    {
+                        System.Collections.ArrayList arr = dict.ContainsKey("files") ? dict["files"] as System.Collections.ArrayList : null;
+                        if (arr == null || arr.Count == 0)
+                        {
+                            SendJson(resp, new { detail = "선택된 파일이 없습니다." }, 400);
+                            return;
+                        }
+                        bool overwrite = dict.ContainsKey("overwrite") && Convert.ToBoolean(dict["overwrite"]);
+                        List<string> cleared = new List<string>();
+                        foreach (object item in arr)
+                        {
+                            string src = Convert.ToString(item);
+                            if (!File.Exists(src)) continue;
+                            string outPath = overwrite ? src : Path.Combine(Path.GetDirectoryName(src) ?? "", "output", Path.GetFileName(src));
+                            try
+                            {
+                                ExifService.ClearGpsInfo(src, outPath);
+                                cleared.Add(outPath);
+                            }
+                            catch { }
+                        }
+                        SendJson(resp, new { cleared = cleared, count = cleared.Count }, 200);
+                        return;
+                    }
+
+                    if (route == "/api/shutdown")
+                    {
+                        SendJson(resp, new { status = "shutting_down" }, 200);
+                        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(300); Environment.Exit(0); });
+                        return;
+                    }
+                }
+
+                SendJson(resp, new { detail = "Not found" }, 404);
+            }
+            catch (Exception ex)
+            {
+                try { SendJson(resp, new { detail = ex.Message }, 500); } catch { }
+            }
+        }
+
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            Console.WriteLine("MapMyPic 시작 중...");
+            int existingPort = FindRunningInstance(8000, 10);
+            if (existingPort != -1)
+            {
+                string existingUrl = "http://127.0.0.1:" + existingPort;
+                Console.WriteLine("이미 실행 중인 MapMyPic을 엽니다: " + existingUrl);
+                Process.Start(existingUrl);
+                return;
+            }
+
+            int port = FindFreePort(8000, 50);
+            string url = "http://127.0.0.1:" + port + "/";
+            HttpListener listener = new HttpListener();
+            listener.Prefixes.Add(url);
+            listener.Start();
+
+            Console.WriteLine("MapMyPic 실행 중: " + url + " (이 창을 닫으면 종료됩니다)");
+            Process.Start(url);
+
+            while (listener.IsListening)
+            {
+                try
+                {
+                    HttpListenerContext ctx = listener.GetContext();
+                    ThreadPool.QueueUserWorkItem(_ => HandleRequest(ctx));
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        }
+    }
+}
