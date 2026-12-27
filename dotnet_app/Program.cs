@@ -294,6 +294,25 @@ namespace MapMyPic
                         }
                         return;
                     }
+                    if (route == "/api/reveal-file")
+                    {
+                        string path = GetQueryParam(req, "path", "");
+                        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                        {
+                            SendJson(resp, new { ok = false, detail = "파일을 찾을 수 없습니다." }, 404);
+                            return;
+                        }
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+                            SendJson(resp, new { ok = true }, 200);
+                        }
+                        catch (Exception ex)
+                        {
+                            SendJson(resp, new { ok = false, detail = ex.Message }, 500);
+                        }
+                        return;
+                    }
                     if (route == "/api/browse")
                     {
                         string target = GetQueryParam(req, "path", "");
