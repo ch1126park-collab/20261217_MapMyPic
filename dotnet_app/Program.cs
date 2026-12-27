@@ -52,7 +52,9 @@ namespace MapMyPic
         {
             try
             {
-                string logPath = Path.Combine(Path.GetTempPath(), "MapMyPic_debug.log");
+                string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+                if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+                string logPath = Path.Combine(logDir, "MapMyPic_" + DateTime.Now.ToString("yyyyMMdd") + ".log");
                 File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + msg + Environment.NewLine, Encoding.UTF8);
             }
             catch { }
@@ -84,7 +86,6 @@ namespace MapMyPic
                         LogDebug("SHCreateItemFromParsingName hr=" + hr);
                         if (hr == 0)
                         {
-                            dlg.ClearClientData();
                             dlg.SetDefaultFolder(folderItem);
                             dlg.SetFolder(folderItem);
                             if (!string.IsNullOrEmpty(folderName) && openDir != trimmed)
