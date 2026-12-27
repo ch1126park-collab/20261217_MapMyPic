@@ -13,6 +13,9 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
 namespace MapMyPic
 {
     public static class FolderPicker
@@ -134,6 +137,7 @@ namespace MapMyPic
     public static class Program
     {
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        public const string AppVersion = "1.1.0";
         private static readonly Dictionary<string, byte[]> ThumbCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         private static readonly Queue<string> ThumbCacheOrder = new Queue<string>();
         private static readonly object ThumbCacheLock = new object();
@@ -272,7 +276,7 @@ namespace MapMyPic
                     }
                     if (route == "/api/health")
                     {
-                        SendJson(resp, new { app = "MapMyPic" }, 200);
+                        SendJson(resp, new { app = "MapMyPic", version = AppVersion }, 200);
                         return;
                     }
                     if (route == "/api/browse")

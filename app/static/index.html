@@ -66,7 +66,7 @@
 </head>
 <body>
   <header>
-    <h1>📍 MapMyPic</h1>
+    <h1 style="display:flex; align-items:center; gap:8px;">📍 MapMyPic <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:2px 6px; border-radius:999px;">v1.1.0</span></h1>
     <div style="display:flex; align-items:center; gap:12px;">
       <span class="status-msg" id="statusMsg">폴더를 불러오고 지도에서 위치를 선택하세요.</span>
       <button class="secondary" onclick="document.getElementById('helpModal').classList.add('open')">? 도움말</button>
@@ -443,6 +443,14 @@
     function closeFolderBrowser() {
       document.getElementById("folderBrowserModal").classList.remove("open");
     }
+
+    fetch("/api/health").then(r => r.json()).then(d => {
+      if (d && d.version) {
+        const b = document.getElementById("appVersionBadge");
+        if (b) b.textContent = `v${d.version}`;
+        document.title = `MapMyPic v${d.version} - 사진 GPS 위치 주입`;
+      }
+    }).catch(() => {});
 
     async function pickFolder() {
       const current = document.getElementById("folderInput").value.trim();
