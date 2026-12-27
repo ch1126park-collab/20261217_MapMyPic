@@ -109,11 +109,12 @@ namespace MapMyPic
                     string confidence = null;
                     if (img.PropertyIdList.Contains(TagGpsProcessingMethod))
                     {
-                        string method = Encoding.ASCII.GetString(img.GetPropertyItem(TagGpsProcessingMethod).Value);
+                        byte[] rawMethod = img.GetPropertyItem(TagGpsProcessingMethod).Value;
+                        string method = Encoding.ASCII.GetString(rawMethod).Replace("\0", "").Trim();
                         if (method.Contains("MapMyPic-Est:"))
                         {
                             source = "estimated";
-                            string conf = method.Substring(method.IndexOf("MapMyPic-Est:", StringComparison.Ordinal) + 13).Trim('\0', ' ', '\r', '\n').ToLowerInvariant();
+                            string conf = method.Substring(method.IndexOf("MapMyPic-Est:", StringComparison.Ordinal) + 13).Trim(' ', '\r', '\n').ToLowerInvariant();
                             confidence = (conf == "high" || conf == "medium" || conf == "low") ? conf : "medium";
                         }
                         else if (method.Contains("MapMyPic"))
