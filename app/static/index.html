@@ -117,7 +117,7 @@
       <div id="map"></div>
       <div class="footer">
         <div style="display:flex; flex-direction:column; gap:2px; min-width:0; max-width:46%;">
-          <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong></span>
+          <span>선택 좌표: <strong id="coordDisplay">37.5796, 126.9770</strong> <a href="#" onclick="window.open(`https://www.google.com/maps?q=${selectedLat},${selectedLon}`, '_blank'); return false;" style="color:#38bdf8; font-size:11px; margin-left:6px; text-decoration:none;">↗ Google 지도</a></span>
           <span id="coordAddress" style="font-size:11px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📍 주소 조회 중...</span>
         </div>
         <label><input type="checkbox" id="overwriteCheck" checked /> 원본 덮어쓰기 (기본: 켜짐)</label>
