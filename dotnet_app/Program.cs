@@ -399,16 +399,24 @@ namespace MapMyPic
             string edge = edgePaths.FirstOrDefault(File.Exists);
             if (!string.IsNullOrEmpty(edge))
             {
-                string profileDir = Path.Combine(Path.GetTempPath(), "MapMyPic_EdgeProfile");
-                string args = "--app=" + url + " --window-size=1320,860 --user-data-dir=\"" + profileDir + "\"";
+                string profileDir = Path.Combine(Path.GetTempPath(), "MapMyPic_EdgeProfile_" + Process.GetCurrentProcess().Id);
+                string args = "--app=" + url + " --window-size=1320,860 --no-first-run --no-default-browser-check --user-data-dir=\"" + profileDir + "\"";
+                Stopwatch sw = Stopwatch.StartNew();
                 Process p = Process.Start(new ProcessStartInfo(edge, args) { UseShellExecute = false });
                 if (p != null)
                 {
                     p.WaitForExit();
-                    Environment.Exit(0);
+                    if (sw.Elapsed.TotalSeconds >= 3.0)
+                    {
+                        try { Directory.Delete(profileDir, true); } catch { }
+                        Environment.Exit(0);
+                    }
+                    // Edge handed off to an existing process quickly; keep server alive.
+                    Thread.Sleep(Timeout.Infinite);
                 }
             }
             Process.Start(url);
+            Thread.Sleep(Timeout.Infinite);
         }
 
         [STAThread]
