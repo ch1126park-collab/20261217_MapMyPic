@@ -48,9 +48,20 @@ namespace MapMyPic
             void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
         }
 
+        private static void LogDebug(string msg)
+        {
+            try
+            {
+                string logPath = Path.Combine(Path.GetTempPath(), "MapMyPic_debug.log");
+                File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + msg + Environment.NewLine, Encoding.UTF8);
+            }
+            catch { }
+        }
+
         public static string Pick(string initialDir)
         {
             string result = "";
+            LogDebug("Pick start: initialDir=[" + initialDir + "] exists=" + Directory.Exists(initialDir ?? ""));
             Thread t = new Thread(() =>
             {
                 try
@@ -67,8 +78,11 @@ namespace MapMyPic
                         string parentDir = Path.GetDirectoryName(trimmed);
                         string folderName = Path.GetFileName(trimmed);
                         string openDir = (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir)) ? parentDir : trimmed;
+                        LogDebug("Pick resolved: trimmed=[" + trimmed + "] parentDir=[" + parentDir + "] folderName=[" + folderName + "] openDir=[" + openDir + "]");
                         IShellItem folderItem;
-                        if (SHCreateItemFromParsingName(openDir, IntPtr.Zero, ref iid, out folderItem) == 0)
+                        int hr = SHCreateItemFromParsingName(openDir, IntPtr.Zero, ref iid, out folderItem);
+                        LogDebug("SHCreateItemFromParsingName hr=" + hr);
+                        if (hr == 0)
                         {
                             dlg.ClearClientData();
                             dlg.SetDefaultFolder(folderItem);
@@ -76,6 +90,7 @@ namespace MapMyPic
                             if (!string.IsNullOrEmpty(folderName) && openDir != trimmed)
                             {
                                 dlg.SetFileName(folderName);
+                                LogDebug("Called SetFileName([" + folderName + "])");
                             }
                         }
                     }
@@ -89,7 +104,9 @@ namespace MapMyPic
                         owner.Opacity = 0;
                         owner.Show();
                         owner.Activate();
-                        if (dlg.Show(owner.Handle) == 0)
+                        int showHr = dlg.Show(owner.Handle);
+                        LogDebug("dlg.Show hr=" + showHr);
+                        if (showHr == 0)
                         {
                             IShellItem item;
                             dlg.GetResult(out item);
@@ -100,11 +117,15 @@ namespace MapMyPic
                         owner.Close();
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    LogDebug("Pick exception: " + ex);
+                }
             });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             t.Join();
+            LogDebug("Pick end: result=[" + result + "]");
             return result;
         }
     }
