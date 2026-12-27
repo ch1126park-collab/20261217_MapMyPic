@@ -134,6 +134,10 @@ namespace MapMyPic
     public static class Program
     {
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        private static readonly Dictionary<string, byte[]> ThumbCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Queue<string> ThumbCacheOrder = new Queue<string>();
+        private static readonly object ThumbCacheLock = new object();
+        private const int ThumbCacheMax = 300;
 
         private static byte[] LoadEmbeddedResource(string resourceName)
         {
@@ -388,6 +392,17 @@ namespace MapMyPic
                         }
                         try
                         {
+                            string cacheKey = path + "|" + size;
+                            lock (ThumbCacheLock)
+                            {
+                                byte[] cached;
+                                if (ThumbCache.TryGetValue(cacheKey, out cached))
+                                {
+                                    SendBytes(resp, cached, "image/jpeg", 200, "public, max-age=3600");
+                                    return;
+                                }
+                            }
+
                             using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                             using (Image img = Image.FromStream(fs, false, false))
                             {
@@ -398,6 +413,19 @@ namespace MapMyPic
                                     byte[] thumbBytes = img.GetPropertyItem(TagThumbnailData).Value;
                                     if (thumbBytes != null && thumbBytes.Length > 2 && thumbBytes[0] == 0xFF && thumbBytes[1] == 0xD8)
                                     {
+                                        lock (ThumbCacheLock)
+                                        {
+                                            if (!ThumbCache.ContainsKey(cacheKey))
+                                            {
+                                                if (ThumbCacheOrder.Count >= ThumbCacheMax)
+                                                {
+                                                    string oldKey = ThumbCacheOrder.Dequeue();
+                                                    ThumbCache.Remove(oldKey);
+                                                }
+                                                ThumbCache[cacheKey] = thumbBytes;
+                                                ThumbCacheOrder.Enqueue(cacheKey);
+                                            }
+                                        }
                                         SendBytes(resp, thumbBytes, "image/jpeg", 200, "public, max-age=3600");
                                         return;
                                     }
@@ -415,7 +443,21 @@ namespace MapMyPic
                                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighSpeed;
                                     g.DrawImage(img, 0, 0, w, h);
                                     thumb.Save(ms, ImageFormat.Jpeg);
-                                    SendBytes(resp, ms.ToArray(), "image/jpeg", 200, "public, max-age=3600");
+                                    byte[] outBytes = ms.ToArray();
+                                    lock (ThumbCacheLock)
+                                    {
+                                        if (!ThumbCache.ContainsKey(cacheKey))
+                                        {
+                                            if (ThumbCacheOrder.Count >= ThumbCacheMax)
+                                            {
+                                                string oldKey = ThumbCacheOrder.Dequeue();
+                                                ThumbCache.Remove(oldKey);
+                                            }
+                                            ThumbCache[cacheKey] = outBytes;
+                                            ThumbCacheOrder.Enqueue(cacheKey);
+                                        }
+                                    }
+                                    SendBytes(resp, outBytes, "image/jpeg", 200, "public, max-age=3600");
                                     return;
                                 }
                             }

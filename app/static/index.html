@@ -194,6 +194,7 @@
         <button class="secondary" onclick="closeFolderBrowser()">✕ 닫기</button>
       </div>
       <div class="row" style="flex-wrap: wrap; gap: 6px;" id="fbDrives"></div>
+      <div class="row" style="flex-wrap: wrap; gap: 4px; font-size: 11px; color: #94a3b8;" id="fbBreadcrumb"></div>
       <div class="row">
         <button class="secondary" onclick="browseUp()">↑ 상위</button>
         <input type="text" id="fbPathInput" placeholder="폴더 경로 입력 (예: E:\사진_동영상)" onkeydown="if(event.key==='Enter') browseFolder(this.value.trim())" />
@@ -462,6 +463,30 @@
       fbCurrentPath = data.current || "";
       fbParentPath = data.parent || "";
       document.getElementById("fbPathInput").value = fbCurrentPath;
+
+      const bcEl = document.getElementById("fbBreadcrumb");
+      if (bcEl) {
+        bcEl.innerHTML = "";
+        if (fbCurrentPath) {
+          const parts = fbCurrentPath.replace(/\\+$/, "").split("\\").filter(Boolean);
+          let acc = "";
+          parts.forEach((part, idx) => {
+            acc = idx === 0 ? part + "\\" : acc.replace(/\\+$/, "") + "\\" + part;
+            const target = acc;
+            const chip = document.createElement("button");
+            chip.className = "history-chip";
+            chip.style.cssText = "padding:2px 6px; font-size:11px;";
+            chip.textContent = part;
+            chip.onclick = () => browseFolder(target);
+            bcEl.appendChild(chip);
+            if (idx < parts.length - 1) {
+              const sep = document.createElement("span");
+              sep.textContent = "›";
+              bcEl.appendChild(sep);
+            }
+          });
+        }
+      }
 
       const drivesEl = document.getElementById("fbDrives");
       drivesEl.innerHTML = "";
