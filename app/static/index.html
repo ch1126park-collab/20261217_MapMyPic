@@ -184,7 +184,12 @@
         <li><strong>모달 내 ↑ / ↓ / 휠</strong>: 확대/축소 (드래그로 이동)</li>
         <li><strong>모달 내 Space</strong>: 현재 사진 선택/해제 토글</li>
         <li><strong>모달 내 Enter</strong>: 현재 지도 좌표로 즉시 GPS 적용</li>
+        <li><strong>정확도 선택</strong>: 하단 <code>높음 / 중간 / 낮음</code>을 선택해 EXIF에 함께 저장</li>
+        <li><strong>정확도 필터</strong>: 왼쪽 드롭다운으로 <code>중간 이하</code> / <code>낮음만</code> 사진만 추려 보정</li>
       </ul>
+      <div class="row" style="justify-content: flex-end; border-top: 1px solid #334155; padding-top: 10px;">
+        <button class="secondary" onclick="photoAddrCache.clear(); try{localStorage.removeItem(ADDR_CACHE_KEY);}catch(e){} setStatus('주소 캐시가 초기화되었습니다.');">주소 캐시 초기화</button>
+      </div>
     </div>
   </div>
 
