@@ -391,6 +391,18 @@ namespace MapMyPic
                             using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                             using (Image img = Image.FromStream(fs, false, false))
                             {
+                                // Fast path: return embedded EXIF thumbnail (0x501B) directly without full JPEG decode.
+                                const int TagThumbnailData = 0x501B;
+                                if (img.PropertyIdList.Contains(TagThumbnailData))
+                                {
+                                    byte[] thumbBytes = img.GetPropertyItem(TagThumbnailData).Value;
+                                    if (thumbBytes != null && thumbBytes.Length > 2 && thumbBytes[0] == 0xFF && thumbBytes[1] == 0xD8)
+                                    {
+                                        SendBytes(resp, thumbBytes, "image/jpeg", 200, "public, max-age=3600");
+                                        return;
+                                    }
+                                }
+
                                 double ratio = Math.Min((double)size / img.Width, (double)size / img.Height);
                                 int w = Math.Max(1, (int)Math.Round(img.Width * ratio));
                                 int h = Math.Max(1, (int)Math.Round(img.Height * ratio));
@@ -398,6 +410,9 @@ namespace MapMyPic
                                 using (Graphics g = Graphics.FromImage(thumb))
                                 using (MemoryStream ms = new MemoryStream())
                                 {
+                                    g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighSpeed;
+                                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
+                                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighSpeed;
                                     g.DrawImage(img, 0, 0, w, h);
                                     thumb.Save(ms, ImageFormat.Jpeg);
                                     SendBytes(resp, ms.ToArray(), "image/jpeg", 200, "public, max-age=3600");
