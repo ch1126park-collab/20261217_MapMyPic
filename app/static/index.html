@@ -86,6 +86,7 @@
           <option value="low_or_med">정확도 중간 이하</option>
           <option value="low">정확도 낮음만</option>
         </select>
+        <button class="secondary" style="padding:4px 8px; font-size:11px;" title="필터 초기화 (전체 보기)" onclick="document.getElementById('gpsFilterSelect').value='all'; renderPhotos();">전체</button>
         <label><input type="checkbox" id="recursiveCheck" checked onchange="loadPhotos()" /> 하위 폴더</label>
         <select id="sortSelect" onchange="renderPhotos()">
           <option value="name">파일명 순</option>
@@ -485,6 +486,18 @@
           btn.onclick = () => browseFolder(p);
           rfEl.appendChild(btn);
         });
+        if (recent.length) {
+          const clr = document.createElement("button");
+          clr.className = "history-chip";
+          clr.style.cssText = "padding:2px 6px; font-size:11px; color:#94a3b8;";
+          clr.textContent = "초기화";
+          clr.title = "최근 폴더 기록 비우기";
+          clr.onclick = () => {
+            try { localStorage.removeItem(RECENT_FOLDERS_KEY); } catch (e) {}
+            rfEl.innerHTML = "";
+          };
+          rfEl.appendChild(clr);
+        }
       }
 
       const bcEl = document.getElementById("fbBreadcrumb");
