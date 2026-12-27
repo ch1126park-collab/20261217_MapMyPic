@@ -75,7 +75,7 @@
   <div class="main">
     <aside class="sidebar">
       <div class="row">
-        <input type="text" id="folderInput" placeholder="사진 폴더 경로 (예: C:\Photos)" />
+        <input type="text" id="folderInput" placeholder="사진 폴더 경로 (예: C:\Photos)" onkeydown="if(event.key==='Enter') loadPhotos()" />
         <button class="secondary" onclick="pickFolder()">폴더 찾기</button>
         <button id="loadBtn" onclick="loadPhotos()">불러오기</button>
       </div>
@@ -599,7 +599,10 @@
       try {
         const saved = localStorage.getItem(LAST_FOLDER_KEY);
         const input = document.getElementById("folderInput");
-        if (saved && input && !input.value.trim()) input.value = saved;
+        if (saved && input && !input.value.trim()) {
+          input.value = saved;
+          setTimeout(() => loadPhotos(), 200);
+        }
       } catch (e) {}
     })();
 
