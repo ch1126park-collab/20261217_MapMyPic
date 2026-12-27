@@ -5,7 +5,7 @@ if (-not (Test-Path $csc)) {
 
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 
-& $csc /nologo /target:exe /optimize+ `
+& $csc /nologo /target:winexe /optimize+ `
     /out:"dist\MapMyPic.exe" `
     /win32icon:"app\static\app.ico" `
     /resource:"app\static\index.html,index.html" `

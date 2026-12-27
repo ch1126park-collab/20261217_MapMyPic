@@ -377,16 +377,35 @@ namespace MapMyPic
             }
         }
 
+        private static void OpenAppWindow(string url)
+        {
+            string[] edgePaths = new string[]
+            {
+                @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                @"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+            };
+            string edge = edgePaths.FirstOrDefault(File.Exists);
+            if (!string.IsNullOrEmpty(edge))
+            {
+                string profileDir = Path.Combine(Path.GetTempPath(), "MapMyPic_EdgeProfile");
+                string args = "--app=" + url + " --window-size=1320,860 --user-data-dir=\"" + profileDir + "\"";
+                Process p = Process.Start(new ProcessStartInfo(edge, args) { UseShellExecute = false });
+                if (p != null)
+                {
+                    p.WaitForExit();
+                    Environment.Exit(0);
+                }
+            }
+            Process.Start(url);
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
-            Console.WriteLine("MapMyPic 시작 중...");
             int existingPort = FindRunningInstance(8000, 10);
             if (existingPort != -1)
             {
-                string existingUrl = "http://127.0.0.1:" + existingPort;
-                Console.WriteLine("이미 실행 중인 MapMyPic을 엽니다: " + existingUrl);
-                Process.Start(existingUrl);
+                OpenAppWindow("http://127.0.0.1:" + existingPort + "/");
                 return;
             }
 
@@ -396,21 +415,25 @@ namespace MapMyPic
             listener.Prefixes.Add(url);
             listener.Start();
 
-            Console.WriteLine("MapMyPic 실행 중: " + url + " (이 창을 닫으면 종료됩니다)");
-            Process.Start(url);
-
-            while (listener.IsListening)
+            Thread serverThread = new Thread(() =>
             {
-                try
+                while (listener.IsListening)
                 {
-                    HttpListenerContext ctx = listener.GetContext();
-                    ThreadPool.QueueUserWorkItem(_ => HandleRequest(ctx));
+                    try
+                    {
+                        HttpListenerContext ctx = listener.GetContext();
+                        ThreadPool.QueueUserWorkItem(_ => HandleRequest(ctx));
+                    }
+                    catch
+                    {
+                        break;
+                    }
                 }
-                catch
-                {
-                    break;
-                }
-            }
+            });
+            serverThread.IsBackground = true;
+            serverThread.Start();
+
+            OpenAppWindow(url);
         }
     }
 }
