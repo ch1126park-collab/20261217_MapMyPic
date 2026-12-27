@@ -1,17 +1,18 @@
 import io
+import json
+import mimetypes
 import os
+import subprocess
 import sys
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from urllib.parse import parse_qs, urlparse
+
 from PIL import Image, ImageOps
-from pydantic import BaseModel
 
-from app.exif_service import scan_folder, write_gps_info, clear_gps_info
-
-app = FastAPI(title="MapMyPic")
+from app.exif_service import clear_gps_info, scan_folder, write_gps_info
 
 
 def _get_static_dir() -> Path:
@@ -23,39 +24,8 @@ def _get_static_dir() -> Path:
 STATIC_DIR = _get_static_dir()
 
 
-class GeotagRequest(BaseModel):
-    files: list[str]
-    lat: float
-    lon: float
-    overwrite: bool = False
-
-
-class ClearGpsRequest(BaseModel):
-    files: list[str]
-    overwrite: bool = False
-
-
-@app.get("/", response_class=HTMLResponse)
-def index():
-    index_file = STATIC_DIR / "index.html"
-    if not index_file.exists():
-        return HTMLResponse("<h1>MapMyPic</h1><p>UI not built yet.</p>")
-    return HTMLResponse(index_file.read_text(encoding="utf-8"))
-
-
-@app.get("/favicon.ico")
-def favicon():
-    icon_file = STATIC_DIR / "app.ico"
-    if not icon_file.exists():
-        raise HTTPException(status_code=404)
-    return FileResponse(icon_file, media_type="image/x-icon")
-
-
-@app.get("/api/pick-folder")
-def pick_folder(current: str = Query("", description="Initial folder path")):
+def _pick_folder_dialog(current: str = "") -> str:
     """Open a native Windows FOS_PICKFOLDERS dialog via STA PowerShell."""
-    import subprocess
-
     init_dir = str(Path(current)) if current and Path(current).is_dir() else str(Path.cwd())
     escaped_dir = init_dir.replace("'", "''")
 
@@ -121,92 +91,173 @@ Add-Type -TypeDefinition $code -Language CSharp
         encoding="utf-8",
         errors="ignore",
     )
-    selected = res.stdout.strip()
-    return {"folder": selected}
+    return res.stdout.strip()
 
 
-@app.get("/api/photos")
-def list_photos(
-    folder: str = Query(..., description="Local folder path"),
-    recursive: bool = Query(False, description="Include subfolders"),
-):
-    folder_path = Path(folder)
-    if not folder_path.exists() or not folder_path.is_dir():
-        raise HTTPException(status_code=400, detail="유효한 폴더 경로가 아닙니다.")
-    return {"folder": str(folder_path), "photos": scan_folder(folder_path, recursive=recursive)}
+class MapMyPicHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args):
+        # Keep console output quiet and fast.
+        pass
 
+    def _send_json(self, payload: dict, status: int = 200):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-@app.get("/api/photo-file")
-def get_photo_file(path: str = Query(...)):
-    file_path = Path(path)
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
-    return FileResponse(file_path)
+    def _send_bytes(self, data: bytes, content_type: str, status: int = 200, cache: str | None = None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        if cache:
+            self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(data)
 
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
 
-@app.get("/api/thumb")
-def get_photo_thumb(path: str = Query(...), size: int = Query(180, ge=48, le=400)):
-    file_path = Path(path)
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
-    try:
-        with Image.open(file_path) as img:
-            img = ImageOps.exif_transpose(img)
-            img.thumbnail((size, size))
-            buf = io.BytesIO()
-            img.convert("RGB").save(buf, format="JPEG", quality=80)
-    except Exception:
-        raise HTTPException(status_code=404, detail="썸네일을 생성할 수 없습니다.")
-    return Response(
-        content=buf.getvalue(),
-        media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=3600"},
-    )
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+        qs = parse_qs(parsed.query)
 
+        if route == "/":
+            index_file = STATIC_DIR / "index.html"
+            if not index_file.exists():
+                self._send_bytes(b"<h1>MapMyPic</h1><p>UI not built yet.</p>", "text/html; charset=utf-8")
+                return
+            self._send_bytes(index_file.read_bytes(), "text/html; charset=utf-8")
+            return
 
-@app.post("/api/geotag")
-def geotag_photos(req: GeotagRequest):
-    if not req.files:
-        raise HTTPException(status_code=400, detail="선택된 파일이 없습니다.")
+        if route == "/favicon.ico":
+            icon_file = STATIC_DIR / "app.ico"
+            if not icon_file.exists():
+                self._send_json({"detail": "Not found"}, status=404)
+                return
+            self._send_bytes(icon_file.read_bytes(), "image/x-icon")
+            return
 
-    updated = []
-    for file_str in req.files:
-        src = Path(file_str)
-        if not src.exists() or not src.is_file():
-            continue
-        out = src if req.overwrite else src.parent / "output" / src.name
+        if route == "/api/health":
+            self._send_json({"app": "MapMyPic"})
+            return
+
+        if route == "/api/pick-folder":
+            current = qs.get("current", [""])[0]
+            self._send_json({"folder": _pick_folder_dialog(current)})
+            return
+
+        if route == "/api/photos":
+            folder = qs.get("folder", [""])[0]
+            recursive = qs.get("recursive", ["false"])[0].lower() == "true"
+            folder_path = Path(folder)
+            if not folder or not folder_path.exists() or not folder_path.is_dir():
+                self._send_json({"detail": "유효한 폴더 경로가 아닙니다."}, status=400)
+                return
+            self._send_json({"folder": str(folder_path), "photos": scan_folder(folder_path, recursive=recursive)})
+            return
+
+        if route == "/api/photo-file":
+            path_str = qs.get("path", [""])[0]
+            file_path = Path(path_str)
+            if not path_str or not file_path.exists() or not file_path.is_file():
+                self._send_json({"detail": "파일을 찾을 수 없습니다."}, status=404)
+                return
+            mime, _ = mimetypes.guess_type(str(file_path))
+            self._send_bytes(file_path.read_bytes(), mime or "application/octet-stream")
+            return
+
+        if route == "/api/thumb":
+            path_str = qs.get("path", [""])[0]
+            try:
+                size = int(qs.get("size", ["180"])[0])
+            except ValueError:
+                size = 180
+            size = max(48, min(400, size))
+            file_path = Path(path_str)
+            if not path_str or not file_path.exists() or not file_path.is_file():
+                self._send_json({"detail": "파일을 찾을 수 없습니다."}, status=404)
+                return
+            try:
+                with Image.open(file_path) as img:
+                    img = ImageOps.exif_transpose(img)
+                    img.thumbnail((size, size))
+                    buf = io.BytesIO()
+                    img.convert("RGB").save(buf, format="JPEG", quality=80)
+            except Exception:
+                self._send_json({"detail": "썸네일을 생성할 수 없습니다."}, status=404)
+                return
+            self._send_bytes(buf.getvalue(), "image/jpeg", cache="public, max-age=3600")
+            return
+
+        self._send_json({"detail": "Not found"}, status=404)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+
         try:
-            write_gps_info(src, lat=req.lat, lon=req.lon, output_path=out)
-            updated.append(str(out))
+            req = self._read_json()
         except Exception:
-            continue
+            self._send_json({"detail": "잘못된 JSON 요청입니다."}, status=400)
+            return
 
-    return {"updated": updated, "count": len(updated)}
+        if route == "/api/geotag":
+            files = req.get("files") or []
+            if not files:
+                self._send_json({"detail": "선택된 파일이 없습니다."}, status=400)
+                return
+            lat = float(req.get("lat", 0.0))
+            lon = float(req.get("lon", 0.0))
+            overwrite = bool(req.get("overwrite", False))
+            updated = []
+            for file_str in files:
+                src = Path(file_str)
+                if not src.exists() or not src.is_file():
+                    continue
+                out = src if overwrite else src.parent / "output" / src.name
+                try:
+                    write_gps_info(src, lat=lat, lon=lon, output_path=out)
+                    updated.append(str(out))
+                except Exception:
+                    continue
+            self._send_json({"updated": updated, "count": len(updated)})
+            return
+
+        if route == "/api/clear-gps":
+            files = req.get("files") or []
+            if not files:
+                self._send_json({"detail": "선택된 파일이 없습니다."}, status=400)
+                return
+            overwrite = bool(req.get("overwrite", False))
+            cleared = []
+            for file_str in files:
+                src = Path(file_str)
+                if not src.exists() or not src.is_file():
+                    continue
+                out = src if overwrite else src.parent / "output" / src.name
+                clear_gps_info(src, output_path=out)
+                cleared.append(str(out))
+            self._send_json({"cleared": cleared, "count": len(cleared)})
+            return
+
+        if route == "/api/shutdown":
+            def _exit():
+                time.sleep(0.3)
+                os._exit(0)
+
+            threading.Thread(target=_exit, daemon=True).start()
+            self._send_json({"status": "shutting_down"})
+            return
+
+        self._send_json({"detail": "Not found"}, status=404)
 
 
-@app.post("/api/clear-gps")
-def clear_gps_photos(req: ClearGpsRequest):
-    if not req.files:
-        raise HTTPException(status_code=400, detail="선택된 파일이 없습니다.")
-
-    cleared = []
-    for file_str in req.files:
-        src = Path(file_str)
-        if not src.exists() or not src.is_file():
-            continue
-        out = src if req.overwrite else src.parent / "output" / src.name
-        clear_gps_info(src, output_path=out)
-        cleared.append(str(out))
-
-    return {"cleared": cleared, "count": len(cleared)}
-
-
-@app.post("/api/shutdown")
-def shutdown_server():
-    """Terminate the local server when the browser tab is closed."""
-    def _exit():
-        time.sleep(0.3)
-        os._exit(0)
-
-    threading.Thread(target=_exit, daemon=True).start()
-    return {"status": "shutting_down"}
+def create_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), MapMyPicHandler)
